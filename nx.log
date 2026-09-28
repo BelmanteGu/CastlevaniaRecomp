@@ -1,6 +1,6 @@
 loaded main at 4000000000 (11941 functions, 12102 relocs)
 loaded sdk at 4010000000 (35005 functions, 31224 relocs)
-linked: 54 to HLE, 22795 across modules, 155 unresolved
+linked: 118 to HLE, 22731 across modules, 155 unresolved
 entering nn::init::Start at sdk+a11a0 (_ZN2nn4init5StartEmmPFvvES2_+0)
 missing import called: nnosGetDefaultUserExceptionStackForApplication (lr sdk+d5628 (nnosInitialize+1a8)) -> 0
 sdk initializers done (init_dso 2, 0 constructors)
@@ -25,30 +25,49 @@ ipc: ISession cmd 0 not implemented (stub ok)
 sm: GetService(acc:u0)
 fs: mounted Content: -> private\extract\romfs
 fs: mounted save: -> private\user\save
-sm: GetService(nvdrv)
-ipc: no implementation for service 'nvdrv', using a stub
-ipc: nvdrv cmd 3 not implemented (stub ok)
-ipc: nvdrv cmd 8 not implemented (stub ok)
-ipc: nvdrv cmd 13 not implemented (stub ok)
-sm: GetService(vi:m)
-ipc: no implementation for service 'vi:m', using a stub
-sm: GetService(vi:s)
-ipc: no implementation for service 'vi:s', using a stub
-sm: GetService(vi:u)
-ipc: no implementation for service 'vi:u', using a stub
-ipc: vi:m cmd 2 not implemented (stub ok)
-CRASH: exception c0000005 at host 00007FF7F59ECC08, data address 0
-  guest lr sdk+2d62cc (_ZN2nn2vi10InitializeEv+51c)  sp 7000fffea0
-  at lr sdk+2d62cc (_ZN2nn2vi10InitializeEv+51c)
-  #0  sdk+2d6074 (_ZN2nn2vi10InitializeEv+2c4)
-  #1  main+249630 (nnMain+380)
-  #2  sdk+a11ec (_ZN2nn4init5StartEmmPFvvES2_+4c)
-  #3  hle:__process_return
-  x0  0000000000000000 0000007000fffec0 0000000000000028 0000000000000008
-  x4  0000007000fffe78 0000000000000000 0000004010bab270 0000000000000001
-  x8  0000004011250d88 0000000000000001 0000000000000000 0000000000000000
-  x12 0000000000000000 000000000000000c 0000000000000000 0000000000000000
-  x16 00000040111d9218 00000040100e14e0 0000000000000000 0000000000000001
-  x20 0000004010bab310 0000004011250000 0000004000278000 00000040008e8000
-  x24 0000000000000000 0000000000000000 0000000000000000 0000000000000000
-  x28 0000000000000000 0000007000fffef0 00000040102d62cc 0000007000fffea0
+vi: layer created -> window 0000000009051D88
+ipc: ICommonStateGetter cmd 66 not implemented (stub ok)
+ipc: ISelfController cmd 11 not implemented (stub ok)
+ipc: ISelfController cmd 14 not implemented (stub ok)
+missing import called: vkEnumerateInstanceLayerProperties (lr main+4ce588) -> 0
+missing import called: vkEnumerateInstanceExtensionProperties (lr main+4ce598) -> 0
+missing import called: vkEnumerateInstanceLayerProperties (lr main+4ce5c4) -> 0
+missing import called: vkEnumerateInstanceExtensionProperties (lr main+4ce5ec) -> 0
+missing import called: vkEnumerateInstanceExtensionProperties (lr main+4ce944) -> 0
+missing import called: vkCreateInstance (lr main+4cea80) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4ceacc) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4ceae4) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4ceafc) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4ceb14) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4ceb2c) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4ceb44) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4ceb5c) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4ceb74) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4ceb8c) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4ceba4) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4cebbc) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4cebd4) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4cebec) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4cec04) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4cec1c) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4cec34) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4cec4c) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4cec64) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4cec7c) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4cec94) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4cecac) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4cecc4) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4cecdc) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4cecf4) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4ced0c) -> 0
+missing import called: vkGetInstanceProcAddr (lr main+4ced24) -> 0
+ipc: IApplicationFunctions cmd 22 not implemented (stub ok)
+abort with Result 0 (module 0, description 0)
+  at lr sdk+56518 (_ZN2nn4diag6detail5AbortEPKNS_6ResultE+18)
+  #0  sdk+54e10 (_ZN2nn4diag6detail10VAbortImplEPKcS3_S3_iPKNS_6ResultEPKNS_2os17UserExceptionInfoES3_St9__va_list+c0)
+  #1  sdk+54ed8 (_ZN2nn4diag6detail9AbortImplEPKcS3_S3_iPKNS_6ResultES3_z+58)
+  #2  sdk+54f70 (_ZN2nn4diag6detail18OnAssertionFailureENS0_13AssertionTypeEPKcS4_S4_iS4_z+0)
+  #3  main+249854 (nnMain+5a4)
+  #4  sdk+a11ec (_ZN2nn4init5StartEmmPFvvES2_+4c)
+  #5  hle:__process_return
+FATAL: svcBreak(0, 7000ffff28, 4) from sdk+56518 (_ZN2nn4diag6detail5AbortEPKNS_6ResultE+18)
