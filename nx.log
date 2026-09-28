@@ -1,0 +1,54 @@
+loaded main at 4000000000 (11941 functions, 12102 relocs)
+loaded sdk at 4010000000 (35005 functions, 31224 relocs)
+linked: 54 to HLE, 22795 across modules, 155 unresolved
+entering nn::init::Start at sdk+a11a0 (_ZN2nn4init5StartEmmPFvvES2_+0)
+missing import called: nnosGetDefaultUserExceptionStackForApplication (lr sdk+d5628 (nnosInitialize+1a8)) -> 0
+sdk initializers done (init_dso 2, 0 constructors)
+ConnectToNamedPort(sm:)
+sm: GetService(lm)
+sm: GetService(apm)
+sm: GetService(appletOE)
+ipc: ISelfController cmd 91 not implemented (stub ok)
+ipc: IWindowController cmd 10 not implemented (stub ok)
+ipc: ISelfController cmd 13 not implemented (stub ok)
+ipc: ISelfController cmd 16 not implemented (stub ok)
+sm: GetService(aoc:u)
+sm: GetService(pctl)
+sm: GetService(pctl:s)
+sm: GetService(pctl:a)
+sm: GetService(pctl:r)
+ipc: IParentalControlService cmd 1 not implemented (stub ok)
+main initializers done (init_dso 1, 87 constructors)
+entering nnMain
+sm: GetService(time:u)
+ipc: ISession cmd 0 not implemented (stub ok)
+sm: GetService(acc:u0)
+fs: mounted Content: -> private\extract\romfs
+fs: mounted save: -> private\user\save
+sm: GetService(nvdrv)
+ipc: no implementation for service 'nvdrv', using a stub
+ipc: nvdrv cmd 3 not implemented (stub ok)
+ipc: nvdrv cmd 8 not implemented (stub ok)
+ipc: nvdrv cmd 13 not implemented (stub ok)
+sm: GetService(vi:m)
+ipc: no implementation for service 'vi:m', using a stub
+sm: GetService(vi:s)
+ipc: no implementation for service 'vi:s', using a stub
+sm: GetService(vi:u)
+ipc: no implementation for service 'vi:u', using a stub
+ipc: vi:m cmd 2 not implemented (stub ok)
+CRASH: exception c0000005 at host 00007FF7F59ECC08, data address 0
+  guest lr sdk+2d62cc (_ZN2nn2vi10InitializeEv+51c)  sp 7000fffea0
+  at lr sdk+2d62cc (_ZN2nn2vi10InitializeEv+51c)
+  #0  sdk+2d6074 (_ZN2nn2vi10InitializeEv+2c4)
+  #1  main+249630 (nnMain+380)
+  #2  sdk+a11ec (_ZN2nn4init5StartEmmPFvvES2_+4c)
+  #3  hle:__process_return
+  x0  0000000000000000 0000007000fffec0 0000000000000028 0000000000000008
+  x4  0000007000fffe78 0000000000000000 0000004010bab270 0000000000000001
+  x8  0000004011250d88 0000000000000001 0000000000000000 0000000000000000
+  x12 0000000000000000 000000000000000c 0000000000000000 0000000000000000
+  x16 00000040111d9218 00000040100e14e0 0000000000000000 0000000000000001
+  x20 0000004010bab310 0000004011250000 0000004000278000 00000040008e8000
+  x24 0000000000000000 0000000000000000 0000000000000000 0000000000000000
+  x28 0000000000000000 0000007000fffef0 00000040102d62cc 0000007000fffea0
