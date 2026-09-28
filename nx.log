@@ -1,6 +1,6 @@
 loaded main at 4000000000 (11941 functions, 12102 relocs)
 loaded sdk at 4010000000 (35005 functions, 31224 relocs)
-linked: 237 to HLE, 22718 across modules, 49 unresolved
+linked: 239 to HLE, 22716 across modules, 49 unresolved
 entering nn::init::Start at sdk+a11a0 (_ZN2nn4init5StartEmmPFvvES2_+0)
 missing import called: nnosGetDefaultUserExceptionStackForApplication (lr sdk+d5628 (nnosInitialize+1a8)) -> 0
 ConnectToNamedPort(sm:)
@@ -30,7 +30,7 @@ ipc: ISession cmd 0 not implemented (stub ok)
 sm: GetService(acc:u0)
 fs: mounted Content: -> private\extract\romfs
 fs: mounted save: -> private\user\save
-vi: layer created -> window 00000000099328EA
+vi: layer created -> window 0000000001590676
 ipc: ICommonStateGetter cmd 66 not implemented (stub ok)
 ipc: ISelfController cmd 11 not implemented (stub ok)
 ipc: ISelfController cmd 14 not implemented (stub ok)
@@ -56,27 +56,48 @@ vkCreateDevice: game wants VK_EXT_descriptor_indexing
 vkCreateDevice: game wants VK_EXT_shader_subgroup_ballot
 vkCreateDevice: game wants VK_EXT_shader_subgroup_vote
 vkCreateDevice -> 0
-vkCreateViSurfaceNN -> win32 surface on 00000000099328EA: 0
+vkCreateViSurfaceNN -> win32 surface on 0000000001590676: 0
 vkCreateSwapchainKHR 1280x720 format 37, 3 images, present mode 3 -> 0
-vkCreateViSurfaceNN -> win32 surface on 00000000099328EA: 0
+vkCreateViSurfaceNN -> win32 surface on 0000000001590676: 0
 vkCreateSwapchainKHR 1280x720 format 37, 3 images, present mode 3 -> 0
 ipc: ICommonStateGetter cmd 66 not implemented (stub ok)
-vk: frame 1 presented (0), 866.1 fps average
-screenshot: private\captures\frame_60.bmp (1280x720, format 37)
-vk: frame 300 presented (0), 137.2 fps average
+vk: frame 1 presented (0), 566.7 fps average
 audio: AudioOut opened (48 kHz stereo s16, silent for now)
-screenshot: private\captures\frame_600.bmp (1280x720, format 37)
-vk: frame 600 presented (0), 137.4 fps average
-vk: frame 900 presented (0), 139.1 fps average
-vk: frame 1200 presented (0), 139.5 fps average
-screenshot: private\captures\frame_1500.bmp (1280x720, format 37)
-vk: frame 1500 presented (0), 138.3 fps average
-vk: frame 1800 presented (0), 138.8 fps average
-vk: frame 2100 presented (0), 139.2 fps average
-vk: frame 2400 presented (0), 139.4 fps average
-vk: frame 2700 presented (0), 139.3 fps average
-screenshot: private\captures\frame_3000.bmp (1280x720, format 37)
-vk: frame 3000 presented (0), 138.5 fps average
-vk: frame 3300 presented (0), 138.2 fps average
-vk: frame 3600 presented (0), 138.5 fps average
-vk: frame 3900 presented (0), 138.9 fps average
+vk: frame 300 presented (0), 60.7 fps average
+vk: frame 600 presented (0), 60.3 fps average
+vk: frame 900 presented (0), 60.2 fps average
+vk: frame 1200 presented (0), 60.1 fps average
+vk: frame 1500 presented (0), 60.1 fps average
+vk: frame 1800 presented (0), 60.1 fps average
+vk: frame 2100 presented (0), 60.1 fps average
+vk: frame 2400 presented (0), 60.1 fps average
+vk: frame 2700 presented (0), 60.1 fps average
+vk: frame 3000 presented (0), 60.1 fps average
+screenshot: private\captures\frame_3250.bmp (1280x720, format 37)
+vk: frame 3300 presented (0), 60.0 fps average
+screenshot: private\captures\frame_3600.bmp (1280x720, format 37)
+vk: frame 3600 presented (0), 59.9 fps average
+vk: frame 3900 presented (0), 60.0 fps average
+screenshot: private\captures\frame_4200.bmp (1280x720, format 37)
+vk: frame 4200 presented (0), 58.6 fps average
+vk: frame 4500 presented (0), 58.7 fps average
+vk: frame 4800 presented (0), 58.8 fps average
+screenshot: private\captures\frame_5000.bmp (1280x720, format 37)
+vk: frame 5100 presented (0), 58.9 fps average
+vk: frame 5400 presented (0), 58.9 fps average
+vk: frame 5700 presented (0), 59.0 fps average
+vk: frame 6000 presented (0), 59.0 fps average
+vk: frame 6300 presented (0), 59.1 fps average
+screenshot: private\captures\frame_6500.bmp (1280x720, format 37)
+vk: frame 6600 presented (0), 59.1 fps average
+vk: frame 6900 presented (0), 59.2 fps average
+vk: frame 7200 presented (0), 59.2 fps average
+vk: frame 7500 presented (0), 59.2 fps average
+vk: frame 7800 presented (0), 59.3 fps average
+screenshot: private\captures\frame_8000.bmp (1280x720, format 37)
+vk: frame 8100 presented (0), 59.3 fps average
+vk: frame 8400 presented (0), 59.3 fps average
+vk: frame 8700 presented (0), 59.3 fps average
+vk: frame 9000 presented (0), 59.4 fps average
+vk: frame 9300 presented (0), 59.4 fps average
+vk: frame 9600 presented (0), 59.4 fps average
