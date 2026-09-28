@@ -1,9 +1,8 @@
 loaded main at 4000000000 (11941 functions, 12102 relocs)
 loaded sdk at 4010000000 (35005 functions, 31224 relocs)
-linked: 118 to HLE, 22731 across modules, 155 unresolved
+linked: 237 to HLE, 22718 across modules, 49 unresolved
 entering nn::init::Start at sdk+a11a0 (_ZN2nn4init5StartEmmPFvvES2_+0)
 missing import called: nnosGetDefaultUserExceptionStackForApplication (lr sdk+d5628 (nnosInitialize+1a8)) -> 0
-sdk initializers done (init_dso 2, 0 constructors)
 ConnectToNamedPort(sm:)
 sm: GetService(lm)
 sm: GetService(apm)
@@ -18,56 +17,66 @@ sm: GetService(pctl:s)
 sm: GetService(pctl:a)
 sm: GetService(pctl:r)
 ipc: IParentalControlService cmd 1 not implemented (stub ok)
-main initializers done (init_dso 1, 87 constructors)
+TLS allocator set: 4000249020
+sdk constructors: 109
+main constructors: 87
+TPIDR_EL0 = 7001001000, musl head 0
+musl modules: list 5000719000 count 0
+  [2] dso 500071c000: 0 0 0 8 0 2 flags 0
+  [3] dso 500071c150: 400088d2b8 0 440 8 0 3 flags 0
 entering nnMain
 sm: GetService(time:u)
 ipc: ISession cmd 0 not implemented (stub ok)
 sm: GetService(acc:u0)
 fs: mounted Content: -> private\extract\romfs
 fs: mounted save: -> private\user\save
-vi: layer created -> window 0000000009051D88
+vi: layer created -> window 00000000099328EA
 ipc: ICommonStateGetter cmd 66 not implemented (stub ok)
 ipc: ISelfController cmd 11 not implemented (stub ok)
 ipc: ISelfController cmd 14 not implemented (stub ok)
-missing import called: vkEnumerateInstanceLayerProperties (lr main+4ce588) -> 0
-missing import called: vkEnumerateInstanceExtensionProperties (lr main+4ce598) -> 0
-missing import called: vkEnumerateInstanceLayerProperties (lr main+4ce5c4) -> 0
-missing import called: vkEnumerateInstanceExtensionProperties (lr main+4ce5ec) -> 0
-missing import called: vkEnumerateInstanceExtensionProperties (lr main+4ce944) -> 0
-missing import called: vkCreateInstance (lr main+4cea80) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4ceacc) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4ceae4) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4ceafc) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4ceb14) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4ceb2c) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4ceb44) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4ceb5c) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4ceb74) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4ceb8c) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4ceba4) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4cebbc) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4cebd4) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4cebec) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4cec04) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4cec1c) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4cec34) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4cec4c) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4cec64) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4cec7c) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4cec94) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4cecac) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4cecc4) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4cecdc) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4cecf4) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4ced0c) -> 0
-missing import called: vkGetInstanceProcAddr (lr main+4ced24) -> 0
-ipc: IApplicationFunctions cmd 22 not implemented (stub ok)
-abort with Result 0 (module 0, description 0)
-  at lr sdk+56518 (_ZN2nn4diag6detail5AbortEPKNS_6ResultE+18)
-  #0  sdk+54e10 (_ZN2nn4diag6detail10VAbortImplEPKcS3_S3_iPKNS_6ResultEPKNS_2os17UserExceptionInfoES3_St9__va_list+c0)
-  #1  sdk+54ed8 (_ZN2nn4diag6detail9AbortImplEPKcS3_S3_iPKNS_6ResultES3_z+58)
-  #2  sdk+54f70 (_ZN2nn4diag6detail18OnAssertionFailureENS0_13AssertionTypeEPKcS4_S4_iS4_z+0)
-  #3  main+249854 (nnMain+5a4)
-  #4  sdk+a11ec (_ZN2nn4init5StartEmmPFvvES2_+4c)
-  #5  hle:__process_return
-FATAL: svcBreak(0, 7000ffff28, 4) from sdk+56518 (_ZN2nn4diag6detail5AbortEPKNS_6ResultE+18)
+vkCreateInstance: game wants VK_KHR_surface
+vkCreateInstance: game wants VK_KHR_device_group_creation
+vkCreateInstance: game wants VK_EXT_swapchain_colorspace
+vkCreateInstance: game wants VK_EXT_debug_utils
+vkCreateInstance: game wants VK_KHR_display
+vkCreateInstance: game wants VK_EXT_direct_mode_display
+vkCreateInstance: game wants VK_NV_external_memory_capabilities
+vkCreateInstance: game wants VK_NN_vi_surface
+vkCreateInstance -> 0 (8 extensions, 0 layers)
+vk: using NVIDIA GeForce RTX 3050 6GB Laptop GPU (api 1.4.351)
+vk: using NVIDIA GeForce RTX 3050 6GB Laptop GPU (api 1.4.351)
+vkCreateDevice: game wants VK_KHR_dedicated_allocation
+vkCreateDevice: game wants VK_KHR_descriptor_update_template
+vkCreateDevice: game wants VK_KHR_device_group
+vkCreateDevice: game wants VK_KHR_get_memory_requirements2
+vkCreateDevice: game wants VK_KHR_maintenance1
+vkCreateDevice: game wants VK_KHR_shader_draw_parameters
+vkCreateDevice: game wants VK_KHR_swapchain
+vkCreateDevice: game wants VK_EXT_descriptor_indexing
+vkCreateDevice: game wants VK_EXT_shader_subgroup_ballot
+vkCreateDevice: game wants VK_EXT_shader_subgroup_vote
+vkCreateDevice -> 0
+vkCreateViSurfaceNN -> win32 surface on 00000000099328EA: 0
+vkCreateSwapchainKHR 1280x720 format 37, 3 images, present mode 3 -> 0
+vkCreateViSurfaceNN -> win32 surface on 00000000099328EA: 0
+vkCreateSwapchainKHR 1280x720 format 37, 3 images, present mode 3 -> 0
+ipc: ICommonStateGetter cmd 66 not implemented (stub ok)
+vk: frame 1 presented (0), 866.1 fps average
+screenshot: private\captures\frame_60.bmp (1280x720, format 37)
+vk: frame 300 presented (0), 137.2 fps average
+audio: AudioOut opened (48 kHz stereo s16, silent for now)
+screenshot: private\captures\frame_600.bmp (1280x720, format 37)
+vk: frame 600 presented (0), 137.4 fps average
+vk: frame 900 presented (0), 139.1 fps average
+vk: frame 1200 presented (0), 139.5 fps average
+screenshot: private\captures\frame_1500.bmp (1280x720, format 37)
+vk: frame 1500 presented (0), 138.3 fps average
+vk: frame 1800 presented (0), 138.8 fps average
+vk: frame 2100 presented (0), 139.2 fps average
+vk: frame 2400 presented (0), 139.4 fps average
+vk: frame 2700 presented (0), 139.3 fps average
+screenshot: private\captures\frame_3000.bmp (1280x720, format 37)
+vk: frame 3000 presented (0), 138.5 fps average
+vk: frame 3300 presented (0), 138.2 fps average
+vk: frame 3600 presented (0), 138.5 fps average
+vk: frame 3900 presented (0), 138.9 fps average
