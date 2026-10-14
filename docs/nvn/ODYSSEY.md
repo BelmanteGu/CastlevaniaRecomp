@@ -86,3 +86,50 @@ mode-select layouts and sound banks, and presents frames.
 `tools/flat_to_nso.py` (NSO from a flat image), `tools/odyssey_setup.sh`, `NX_TRACE_FS=1`, `NX_TRACE_DRAWS=0
 NX_TRACE_COUNT=n`, `sample <pid>` (where each thread waits), and, temporarily, instrumenting a few generated functions
 to print their arguments and result (copy the generated file, rename the function `_impl`, wrap it; restore after).
+
+## What the 14/10 `libodyssey.so` still tells (read-only study)
+
+The APK holds the lost runtime compiled (the game rendering in 3D on the S23). Its code cannot be read back, but its
+`strings` can: 530 runtime messages and switches that our source lacks. The ones about rendering, each a thing the lost
+code did or watched:
+
+| In the APK | Meaning for us |
+|---|---|
+| `nvnTextureCompare`, `nvnSamplerCompare` with "calls, equal (distinct sampler states)" | content-based compares. Ours are logging stubs returning 0 ("different"); the game (`NVNMgr::isEqual`, `registerSampler`) compares stack copies, so it never recognizes a texture or sampler it registered |
+| `nvnSamplerPoolRegisterSampler ... no such sampler object (ignored)`, "sampler slot has no registered sampler in pool" | sampler-pool registrations that name a sampler the runtime has not seen |
+| `nvnCommandBufferClearTexture`, `nvnTextureBuilderGetPackagedTextureData` | procs implemented there, stubs here |
+| `nvn: SetRenderTargets names %llx, which is no texture` | the game passes render targets that are not registered textures |
+| "the SDK driver has no %s (returns 0)" | the same guard as our `driver()` |
+| `NX_DEPTH_ZERO_ONE`, "depth mode %d (0 near is -w, 1 zero to one)", `NX_PATCH_CONST` | depth-mode and constant patches. The Odyssey trace shows no `nvnDeviceSetDepthMode` call, so the default (-w..w) holds |
+| `res_scale`, `nvn/fsr: FSR 1`, "the game's dynamic resolution (0.75 to 1 in steps of 0.05)" | Odyssey's dynamic resolution, steered through the GPU time it reads, and an FSR 1 upscaler |
+| `RACE_CHECK`, "image graveyard", "objects lock over 600 presents", "sync timeline" | the instrumentation behind the Windows performance work |
+| "ASTC texture %s: %llu invalid blocks" | ASTC checks |
+
+## Link's Awakening recomp (https://github.com/peiikai/LASRecomp, MIT)
+
+A Switch recompilation of Link's Awakening for macOS (Metal), Windows and Linux (Vulkan). Its own code is MIT; the
+game, `third_party/` (some GPL helpers, FFmpeg LGPL) are not. Same generation of NVN (API **53**), so it is a useful
+reference. What we took, and what could help next:
+
+- **Taken:** the NVN 53 `nvnDeviceGetInteger` table (`runtime/nvn/objects.c`): `kDeviceInfo53`, used by every game that
+  is not Wonder. Odyssey also asks pnames 66-69 (`nn::gfx::GetDeviceFeature`), which the table does not have: they
+  answer 0.
+- **Audio (`runtime/services/audio.c`, 54 KB):** an `audren:u` of their own, a CPU mixer modelled on Ryujinx's
+  AudioRenderer (MIT), with voices (PCM16/ADPCM), mixes and a device sink to SDL. No SDK offsets: a way out of the
+  per-SDK constants of `hle_audio.cpp` (renderer vtable, DeviceSink layout) for the output side.
+- **`runtime/hle/movie.c` (33 KB):** `nn::movie` through FFmpeg: the cutscene player Odyssey keeps in `subsdk0`.
+- **`runtime/hle/pl.c`:** system fonts from the user's own dump (`.bfttf`, XOR key `0x49621806`), as ours.
+- **`runtime/services/hid_set.c`:** hid shared memory and the settings service (language list, `MakeLanguageCode`).
+- **`runtime/nvn/{tegra.c,texpatch.c,formats.c,astc.c}`:** block-linear and ASTC handling to cross-check ours.
+- Not reusable: their renderers (Metal/Vulkan in C) and the game-specific patches (`rando`, `warp`, ...).
+
+## Next steps (not done: no more runs until the user says so)
+
+1. Implement `nvnTextureCompare` / `nvnSamplerCompare` by content (write an id into the guest struct at
+   `nvnTextureInitialize` so copies compare equal), `nvnCommandBufferClearTexture`.
+2. Find why the frames stay black: the first scene is running (`FirstSequenceScene::drawMain`, ~33 draws a frame, all
+   accepted). Trace draws late in a run (`NX_TRACE_DRAWS=60000 NX_TRACE_COUNT=45`) to see targets, shaders and what is
+   sampled; dump the render targets of one frame.
+3. Intermittent crashes in the loading thread (`ExpHeap::~ExpHeap`, `InitializeThread`): a race, as Wonder had
+   (DEBUG-2 #55-#64).
+4. Sound (own `audren` or the SDK's renderer with the right DeviceSink layout) and the Android build.
