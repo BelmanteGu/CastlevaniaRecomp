@@ -142,6 +142,6 @@ map). The last cause of the black frames was the pool-snapshot rule (nvn_sets.cp
 its 1280x720 UI target before the replay. The rule saw "other memory" and sampled the pool's old copy (a 1600x900
 buffer nothing draws into: black). Without the rule (Odyssey only; Wonder keeps it) the slot follows the struct's
 current texture and the final composite shows the UI target. Also: `TexturePoolRegister` resolves a tagged struct copy
-to its original address (`copy_home`). The screenshot stays in private/odyssey (game assets are not committed).
+to its original address (`copy_home`). Screenshots: docs/odyssey/title_menu_1600x900.png (presented frame) and title_menu_midframe.png (UI target).
 
 Next: the intermittent loading-thread crash, the 3D scene (the menu has none), sound, the Android build.
