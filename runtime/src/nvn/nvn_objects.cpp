@@ -338,9 +338,15 @@ void TextureInitialize(CPU& c) {  // NVNboolean (NVNtexture*, const NVNtextureBu
         keep_for_slots(guest);
         hand_image_to_snapshots(guest);
         pool_textures()[t.pool].insert(guest);
+        fresh->copy_id = tag_object_locked(guest);  // before the old one retires and the new one shows (no gap without a tag)
         publish_locked(guest, std::move(fresh));
     }
-    tag_object(guest);  // outside the objects lock: copies of the struct resolve to this one (nvn.h)
+    if (old) {
+        uint64_t id = tag_object(guest);  // old mode: the object is filled in place
+        std::lock_guard lk(objects_lock());
+        if (auto o = objects().find(guest); o != objects().end())
+            if (auto* t = dynamic_cast<Texture*>(o->second.get())) t->copy_id = id;
+    }
     c.x[0] = 1;
 }
 

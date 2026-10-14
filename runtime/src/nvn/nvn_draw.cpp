@@ -3,6 +3,7 @@
 // the submit's upload buffer: the replay runs right when the game submits and is waited for, so the memory holds
 // what the GPU would have read. Render targets become a dynamic-rendering pass, begun at the first draw and ended
 // before any transfer.
+#include <atomic>
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -577,6 +578,13 @@ bool draw_call(VkCommandBuffer cb, const Targets& t, uint32_t mode, bool indexed
     for (uint32_t k = 0; k < t.color_count && !bad; k++) {
         GpuImage* img = t.colors[k] ? image_of(t.colors[k]) : nullptr;
         bad = img && img->aspect != VK_IMAGE_ASPECT_COLOR_BIT;
+        if (t.colors[k] && !img) {  // a target that names no texture: the draw lands nowhere
+            static std::atomic<uint64_t> n{0};
+            uint64_t i = n.fetch_add(1);
+            if (i < 8 || i % 20000 == 0)
+                log("nvn: colour target %u (%llx) of a draw names no texture (%llu such draws)", k, (unsigned long long)t.colors[k],
+                    (unsigned long long)i + 1);
+        }
     }
     if (!bad) return draw(cb, t, mode, indexed, c);
     Targets fixed = t;

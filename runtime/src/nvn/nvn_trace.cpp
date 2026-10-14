@@ -185,7 +185,12 @@ std::vector<std::pair<uint64_t, std::unique_ptr<Object>>>& deferred_objects() { 
     return v;
 }
 
-void defer_object(std::unique_ptr<Object> o) { deferred_objects().push_back({current_epoch(), std::move(o)}); }
+bool stash_retiring(std::unique_ptr<Object>& o);  // nvn_incarnation.cpp
+
+void defer_object(std::unique_ptr<Object> o) {
+    if (stash_retiring(o)) return;
+    deferred_objects().push_back({current_epoch(), std::move(o)});
+}
 
 void drain_objects() {
     // Only what no replay can name any more: retired at or before the last replay's mark (nvn_incarnation.cpp). A

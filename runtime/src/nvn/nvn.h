@@ -87,7 +87,8 @@ Object* find_object(uint64_t guest, uint64_t mark);  // under objects_lock (shar
 // its first 16 bytes at initialization, magic + id, which a copy inherits. find_copy gives the object of the original
 // address behind a copy (under objects_lock, shared); tag_object writes the tag. Nothing for Wonder.
 Object* find_copy(uint64_t guest, uint64_t mark);
-void tag_object(uint64_t guest);
+uint64_t tag_object_locked(uint64_t guest);  // under objects_lock
+uint64_t tag_object(uint64_t guest);  // the id written, 0 for Wonder
 uint64_t copy_home(uint64_t guest);  // the address a tagged copy was initialized at (guest itself if it is not one)
 bool copies_wanted();
 void note_replaced(uint64_t guest);                  // under objects_lock (alone): guest's object is about to change
@@ -210,6 +211,8 @@ void pool_unregister(MemoryPool* pool);
 struct GpuImage;  // the Vulkan side of a texture (nvn_vk.cpp)
 
 struct Texture : Object {
+    std::atomic<uint64_t> copy_touch{0};  // the stash clock at the last resolution (nvn_incarnation.cpp)
+    uint64_t copy_id = 0;  // the tag written into the guest struct (nvn_incarnation.cpp): copies of it resolve here
     uint32_t target = 0, format = 0, flags = 0, levels = 0, samples = 0, depth_stencil_mode = 0;
     uint32_t width = 0, height = 0, depth = 0, stride = 0;
     uint64_t pool = 0, offset = 0, storage_size = 0;

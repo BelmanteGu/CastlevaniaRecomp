@@ -305,8 +305,10 @@ void SetRenderTargets(CPU& c) {
     Cmd cmd{Cmd::SetRenderTargets};
     uint32_t n = std::min<uint32_t>(uint32_t(c.x[1]), 8);
     cmd.n = n;
-    for (uint32_t k = 0; k < n && c.x[2]; k++) cmd.a[k] = ld<uint64_t>(c.x[2] + 8 * k);
-    cmd.a[8] = c.x[4];  // depth/stencil
+    // A target may be a copy of a texture struct (on the game's stack, gone by replay time): the copy names its
+    // original while the tag is still in it (nvn.h, find_copy).
+    for (uint32_t k = 0; k < n && c.x[2]; k++) cmd.a[k] = copy_home(ld<uint64_t>(c.x[2] + 8 * k));
+    cmd.a[8] = copy_home(c.x[4]);  // depth/stencil
     // The views pick the level and layer rendered to (a bloom chain renders each mip of one texture in turn).
     TargetViews tv;
     for (uint32_t k = 0; k < n && c.x[3]; k++) {

@@ -103,7 +103,7 @@ void lookup_handle(uint64_t handle, uint64_t& texture, SamplerInfo& sampler, Vie
             moved = moved || (now && then && memory_rule && now->memory != then->memory);
             // A registered copy the GPU never rendered into is not worth following over the struct's current texture:
             // Odyssey registers a 1600x900 buffer nothing draws to, and re-initializes that struct as its UI target.
-            bool follow = !now || now->target != then->target || now->format != then->format || texture_gpu_rendered(*then);
+            bool follow = then && (!now || now->target != then->target || now->format != then->format || texture_gpu_rendered(*then));
             if (then && (!now || moved || now->target != then->target || now->format != then->format) && follow) texture = e.snapshot;
         }
         if (view && e.has_view) *view = e.view;

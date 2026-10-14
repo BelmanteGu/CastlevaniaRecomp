@@ -15,6 +15,7 @@
 #include <string>
 #include <algorithm>
 #include <cstdlib>
+#include <deque>
 #include <iterator>
 #include <map>
 #include <utility>
@@ -58,6 +59,7 @@ void note_replaced(uint64_t guest) {
 // ---- copies of texture and sampler structs (nvn.h) ----------------------------------------------------------------
 namespace {
 constexpr uint64_t kCopyMagic = 0x4449595043584Eull;  // "NXCPYID"
+constexpr uint64_t kCopyKeyBit = 0xC000000000000000ull;  // host key of a tagged texture: kCopyKeyBit | id
 std::unordered_map<uint64_t, uint64_t> g_copy_home;     // id -> the address the struct was initialized at (objects lock)
 std::atomic<uint64_t> g_copy_id{1};
 }  // namespace
@@ -67,33 +69,104 @@ bool copies_wanted() {
     return on;
 }
 
-void tag_object(uint64_t guest) {
-    if (!copies_wanted() || !guest) return;
+uint64_t tag_object_locked(uint64_t guest) {  // under objects_lock
+    if (!copies_wanted() || !guest) return 0;
     uint64_t id = g_copy_id.fetch_add(1);
     st<uint64_t>(guest, kCopyMagic);
     st<uint64_t>(guest + 8, id);
-    std::lock_guard lk(objects_lock());
     g_copy_home[id] = guest;
+    return id;
+}
+
+uint64_t tag_object(uint64_t guest) {
+    if (!copies_wanted() || !guest) return 0;
+    std::lock_guard lk(objects_lock());
+    return tag_object_locked(guest);
 }
 
 uint64_t copy_home(uint64_t guest) {
     if (!copies_wanted() || guest <= 0x10000 || (guest & 7) || ld<uint64_t>(guest) != kCopyMagic) return guest;
     std::lock_guard lk(objects_lock());
-    auto it = g_copy_home.find(ld<uint64_t>(guest + 8));
-    return it == g_copy_home.end() ? guest : it->second;
+    uint64_t id = ld<uint64_t>(guest + 8);
+    return g_copy_home.count(id) ? (kCopyKeyBit | id) : guest;  // a host key: find_object resolves it (live, or stashed)
+}
+
+// Textures with a tag that lose their address (the stack struct a target was initialized in is reused long before the
+// RenderBuffer holding a copy of it is gone) move to a host key; the oldest of kStashMax go for good.
+constexpr uint64_t kCopyKey = kCopyKeyBit;
+constexpr size_t kStashMax = 8192;
+std::atomic<uint64_t> g_stash_clock{0};
+std::deque<uint64_t> g_stash;  // ids, oldest first (objects lock)
+
+bool stash_retiring(std::unique_ptr<Object>& o) {  // under objects_lock; true: taken
+    auto* t = dynamic_cast<Texture*>(o.get());
+    if (t && !t->copy_id && copies_wanted()) {
+        static std::atomic<uint64_t> untagged{0};
+        uint64_t n = untagged.fetch_add(1) + 1;
+        if (n == 1 || n % 5000 == 0) log("nvn: %llu retired textures carried no tag (%ux%u)", (unsigned long long)n, t->width, t->height);
+    }
+    if (!t || !t->copy_id || !copies_wanted()) return false;
+    uint64_t id = t->copy_id;
+    objects()[kCopyKey | id] = std::move(o);
+    g_stash.push_back(id);
+    g_stash_clock.fetch_add(1, std::memory_order_relaxed);
+    for (size_t scans = g_stash.size(); g_stash.size() > kStashMax && scans; scans--) {
+        uint64_t oldest = g_stash.front();
+        g_stash.pop_front();
+        auto old = objects().find(kCopyKey | oldest);
+        if (old == objects().end()) continue;
+        auto* ot = dynamic_cast<Texture*>(old->second.get());
+        // Resolved lately (a RenderBuffer's copy still names it): kept, the churn of temporaries goes first.
+        if (ot && g_stash_clock.load() - ot->copy_touch.load() < 20000) {
+            g_stash.push_back(oldest);
+            continue;
+        }
+        if (ot) ot->copy_id = 0;  // really gone now
+        std::unique_ptr<Object> dead = std::move(old->second);
+        objects().erase(old);
+        defer_object(std::move(dead));
+    }
+    return true;
 }
 
 Object* find_copy(uint64_t guest, uint64_t mark) {
     if (guest < 0x10000 || guest >= 0x1000000000ull) return nullptr;  // host keys (pool snapshots), not guest memory
     if (ld<uint64_t>(guest) != kCopyMagic) return nullptr;
-    auto it = g_copy_home.find(ld<uint64_t>(guest + 8));
+    uint64_t id = ld<uint64_t>(guest + 8);
+    auto it = g_copy_home.find(id);
     if (it == g_copy_home.end() || it->second == guest) return nullptr;
     static std::atomic<uint64_t> n{0};
     if (n.fetch_add(1) == 0) log("nvn: first struct copy resolved (%llx -> %llx)", (unsigned long long)guest, (unsigned long long)it->second);
-    return find_object(it->second, mark);
+    Object* home = find_object(it->second, mark);
+    if (auto* t = dynamic_cast<Texture*>(home); t && t->copy_id == id) return home;
+    if (home && !dynamic_cast<Texture*>(home)) return home;  // a sampler: no stash
+    auto s = objects().find(kCopyKey | id);
+    return s == objects().end() ? home : s->second.get();
 }
 
 Object* find_object(uint64_t guest, uint64_t mark) {
+    if ((guest & 0xF000000000000000ull) == kCopyKeyBit) {  // a tagged texture by id: where it lives now, or its stash
+        uint64_t id = guest & 0x0FFFFFFFFFFFFFFFull;
+        auto h = g_copy_home.find(id);
+        if (h != g_copy_home.end()) {
+            Object* live = find_object(h->second, mark);
+            if (auto* t = dynamic_cast<Texture*>(live); t && t->copy_id == id) return live;
+        }
+        auto s = objects().find(guest);
+        if (s == objects().end()) {
+            static std::atomic<int> shown{0};
+            if (shown.fetch_add(1) < 10) {
+                Object* live = h != g_copy_home.end() ? find_object(h->second, mark) : nullptr;
+                auto* lt = dynamic_cast<Texture*>(live);
+                log("nvn: tagged texture %llx is nowhere: home %llx live %p (id %llx, %ux%u) mark %llu", (unsigned long long)id,
+                    (unsigned long long)(h != g_copy_home.end() ? h->second : 0), (void*)live, (unsigned long long)(lt ? lt->copy_id : 0),
+                    lt ? lt->width : 0, lt ? lt->height : 0, (unsigned long long)mark);
+            }
+            return nullptr;
+        }
+        if (auto* t = dynamic_cast<Texture*>(s->second.get())) t->copy_touch.store(g_stash_clock.load(std::memory_order_relaxed));
+        return s->second.get();
+    }
     auto it = objects().find(guest);
     Object* current = it == objects().end() ? nullptr : it->second.get();
     if (!mark || g_retired.empty()) return current;
