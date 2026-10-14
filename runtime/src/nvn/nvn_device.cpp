@@ -117,6 +117,22 @@ const std::map<uint32_t, int32_t> kDeviceInfo = {
     {98, 0x0},  // provisional: the driver reads [dev+0xbc]
 };
 
+// nvnDeviceGetInteger for the NVN 53 generation (Odyssey, 53.13; Link's Awakening, 53.x): pname 21 onward differ from
+// SDK 16's table above (reserved descriptor counts, limits, flags), 65 pnames. The values are those of the Link's
+// Awakening recompilation's table (https://github.com/peiikai/LASRecomp, runtime/nvn/objects.c, MIT: Peiikai 2026),
+// facts of the 53 driver that two games of that generation agree on; API version 53.207 (>= 53.13).
+const std::map<uint32_t, int32_t> kDeviceInfo53 = {
+    {0, 0x35}, {1, 0xcf}, {2, 0xe}, {3, 0x10000}, {4, 0x100}, {5, 8}, {6, 0x10}, {7, 4},
+    {8, 0x10}, {9, 0x20}, {10, 0x10}, {11, 4}, {12, 4}, {13, 4}, {14, 0x10}, {15, 0x20},
+    {16, 0x20}, {17, 0x100}, {18, 0x100}, {19, 4}, {20, 8}, {21, 0x10000}, {22, 0x1000}, {23, 0x100},
+    {24, 0x100}, {25, 0x1000}, {26, 0x20000}, {27, 0x10}, {28, 0x600}, {29, 0x400}, {30, 0x40}, {31, 0x600},
+    {32, 0x7fffffff}, {33, 0xffff}, {34, 0xffff}, {35, 8}, {36, 0x100000}, {37, 0x1000}, {38, 0x10}, {39, 0x10000},
+    {40, 1}, {41, 1}, {42, 1}, {43, 0x40000}, {44, 0xf}, {45, 0x800}, {46, 1}, {47, 5},
+    {48, 1}, {49, 0xf}, {50, 0x100}, {51, 1}, {52, 0}, {53, 0}, {54, 0}, {55, 0x100},
+    {56, 1}, {57, 0x1000}, {58, 1}, {59, 1}, {60, 1}, {61, 1}, {62, 1}, {63, 1},
+    {64, 1},
+};
+
 // The NVN API version each game checks right after nvnDeviceInitialize (pnames 0 and 1): the game takes a driver whose
 // major is exactly this and whose minor is at least this. Wonder: 55.15 (main+5a7b48). Odyssey: 53.13 (main+731358,
 // `cmp w8, #0x35` and `cmp w8, #0xd`); its other values below are still Wonder's, see nvn_device.cpp's header.
@@ -131,9 +147,11 @@ void nvnDeviceGetInteger(CPU& c) {
         if (c.x[2]) st<int32_t>(c.x[2], api_version(pname));
         return;
     }
-    auto it = kDeviceInfo.find(pname);
-    if (it == kDeviceInfo.end()) log("nvn: nvnDeviceGetInteger(%u) unknown -> 0 (lr %s)", pname, describe(c.x[30]).c_str());
-    if (c.x[2]) st<int32_t>(c.x[2], it == kDeviceInfo.end() ? 0 : it->second);
+    static const bool v53 = std::string(game::kInfo.id) != "wonder";
+    const auto& table = v53 ? kDeviceInfo53 : kDeviceInfo;
+    auto it = table.find(pname);
+    if (it == table.end()) log("nvn: nvnDeviceGetInteger(%u) unknown -> 0 (lr %s)", pname, describe(c.x[30]).c_str());
+    if (c.x[2]) st<int32_t>(c.x[2], it == table.end() ? 0 : it->second);
 }
 
 }  // namespace
