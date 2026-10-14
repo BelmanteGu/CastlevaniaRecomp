@@ -82,6 +82,13 @@ inline thread_local uint64_t t_replay_serial = 0;  // which replay (ReplayScope 
 bool resolve_cache_on();  // NX_RESOLVE_CACHE (nvn_incarnation.cpp)
 bool texture_race_old();
 Object* find_object(uint64_t guest, uint64_t mark);  // under objects_lock (shared)
+// Copies of NVNtexture / NVNsampler structs (Odyssey keeps bitwise copies in its tables and registers those with the
+// descriptor pools, and compares them): every texture and sampler of a game other than Wonder has a tag written into
+// its first 16 bytes at initialization, magic + id, which a copy inherits. find_copy gives the object of the original
+// address behind a copy (under objects_lock, shared); tag_object writes the tag. Nothing for Wonder.
+Object* find_copy(uint64_t guest, uint64_t mark);
+void tag_object(uint64_t guest);
+bool copies_wanted();
 void note_replaced(uint64_t guest);                  // under objects_lock (alone): guest's object is about to change
 void purge_incarnations(uint64_t upto);              // under objects_lock (alone), from drain_objects: records <= upto
 uint64_t current_epoch();                            // the epoch of the last recorded change
@@ -116,7 +123,9 @@ T* get(uint64_t guest) {
         T* p;
         {
             std::shared_lock lk(objects_lock());
-            p = dynamic_cast<T*>(find_object(guest, t_replay_mark));
+            Object* o = find_object(guest, t_replay_mark);
+            if (!o && guest > 0x10000 && (guest & 7) == 0 && copies_wanted()) o = find_copy(guest, t_replay_mark);
+            p = dynamic_cast<T*>(o);
         }
         if (p) s = {guest, serial, p};
         return p;
@@ -133,7 +142,9 @@ T* get(uint64_t guest) {
     T* p;
     {
         std::shared_lock lk(ol);
-        p = dynamic_cast<T*>(find_object(guest, mark));
+        Object* o = find_object(guest, mark);
+        if (!o && guest > 0x10000 && (guest & 7) == 0 && copies_wanted()) o = find_copy(guest, mark);
+        p = dynamic_cast<T*>(o);
     }
     e = {guest, gen, mark, p};
     return p;

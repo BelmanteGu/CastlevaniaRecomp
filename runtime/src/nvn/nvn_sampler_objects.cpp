@@ -50,6 +50,7 @@ void SamplerInitialize(CPU& c) {  // NVNboolean (NVNsampler*, const NVNsamplerBu
     uint64_t guest = c.x[0], builder = c.x[1];
     SamplerInfo info = decode_builder(c, builder);
     make<Sampler>(guest).info = info;
+    tag_object(guest);
     log_sampler(info);
     c.x[0] = 1;
 }
@@ -117,6 +118,13 @@ void GetBorderColor(CPU& c) {
 
 }  // namespace
 
+// nvnSamplerCompare(const NVNsampler*, const NVNsampler*): equal when both are (copies of) samplers with the same state.
+void SamplerCompare(CPU& c) {
+    auto* a = get<Sampler>(c.x[0]);
+    auto* b = get<Sampler>(c.x[1]);
+    c.x[0] = a && b && (a == b || std::memcmp(&a->info, &b->info, sizeof a->info) == 0) ? 1 : 0;
+}
+NX_HLE("nvnSamplerCompare", SamplerCompare);
 NX_HLE("nvnSamplerInitialize", SamplerInitialize);
 NX_HLE("nvnSamplerFinalize", SamplerFinalize);
 NX_HLE("nvnSamplerPoolRegisterSampler", RegisterSampler);

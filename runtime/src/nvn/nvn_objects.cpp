@@ -339,6 +339,7 @@ void TextureInitialize(CPU& c) {  // NVNboolean (NVNtexture*, const NVNtextureBu
         pool_textures()[t.pool].insert(guest);
         publish_locked(guest, std::move(fresh));
     }
+    tag_object(guest);  // outside the objects lock: copies of the struct resolve to this one (nvn.h)
     c.x[0] = 1;
 }
 
@@ -666,6 +667,13 @@ NX_HLE("nvnBufferGetMemoryPool", BufferGetMemoryPool);
 NX_HLE("nvnBufferGetMemoryOffset", BufferGetMemoryOffset);
 NX_HLE("nvnBufferFlushMappedRange", BufferFlushMappedRange);
 NX_HLE("nvnBufferInvalidateMappedRange", BufferInvalidateMappedRange);
+// nvnTextureCompare(const NVNtexture*, const NVNtexture*): the same texture, whichever copy of its struct is named.
+void TextureCompare(CPU& c) {
+    auto* a = get<Texture>(c.x[0]);
+    auto* b = get<Texture>(c.x[1]);
+    c.x[0] = a && a == b ? 1 : 0;
+}
+NX_HLE("nvnTextureCompare", TextureCompare);
 NX_HLE("nvnTextureInitialize", TextureInitialize);
 NX_HLE("nvnTextureFinalize", TextureFinalize);
 NX_HLE("nvnTextureGetWidth", TextureGetWidth);

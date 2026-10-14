@@ -12,12 +12,15 @@
 // Thread roles: game threads (HLE procs: Initialize/Finalize, getters, pool registration, recording) never set a mark
 // and see the current object; only gpu_submit sets one, for its own thread. Lock order is unchanged: the GPU lock,
 // then objects_lock; nothing here waits for the GPU lock.
+#include <string>
 #include <algorithm>
 #include <cstdlib>
 #include <iterator>
 #include <map>
 #include <utility>
 #include <vector>
+
+#include <nx/game.h>
 
 #include "nvn.h"
 
@@ -50,6 +53,36 @@ void note_replaced(uint64_t guest) {
     auto it = objects().find(guest);
     Object* current = it == objects().end() ? nullptr : it->second.get();
     g_retired[guest].push_back({g_epoch.fetch_add(1, std::memory_order_acq_rel) + 1, current});
+}
+
+// ---- copies of texture and sampler structs (nvn.h) ----------------------------------------------------------------
+namespace {
+constexpr uint64_t kCopyMagic = 0x4449595043584Eull;  // "NXCPYID"
+std::unordered_map<uint64_t, uint64_t> g_copy_home;     // id -> the address the struct was initialized at (objects lock)
+std::atomic<uint64_t> g_copy_id{1};
+}  // namespace
+
+bool copies_wanted() {
+    static const bool on = std::string(game::kInfo.id) != "wonder" && !std::getenv("NX_NO_COPY_TAGS");
+    return on;
+}
+
+void tag_object(uint64_t guest) {
+    if (!copies_wanted() || !guest) return;
+    uint64_t id = g_copy_id.fetch_add(1);
+    st<uint64_t>(guest, kCopyMagic);
+    st<uint64_t>(guest + 8, id);
+    std::lock_guard lk(objects_lock());
+    g_copy_home[id] = guest;
+}
+
+Object* find_copy(uint64_t guest, uint64_t mark) {
+    if (ld<uint64_t>(guest) != kCopyMagic) return nullptr;
+    auto it = g_copy_home.find(ld<uint64_t>(guest + 8));
+    if (it == g_copy_home.end() || it->second == guest) return nullptr;
+    static std::atomic<uint64_t> n{0};
+    if (n.fetch_add(1) == 0) log("nvn: first struct copy resolved (%llx -> %llx)", (unsigned long long)guest, (unsigned long long)it->second);
+    return find_object(it->second, mark);
 }
 
 Object* find_object(uint64_t guest, uint64_t mark) {
