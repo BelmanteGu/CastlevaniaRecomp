@@ -88,6 +88,7 @@ Object* find_object(uint64_t guest, uint64_t mark);  // under objects_lock (shar
 // address behind a copy (under objects_lock, shared); tag_object writes the tag. Nothing for Wonder.
 Object* find_copy(uint64_t guest, uint64_t mark);
 void tag_object(uint64_t guest);
+uint64_t copy_home(uint64_t guest);  // the address a tagged copy was initialized at (guest itself if it is not one)
 bool copies_wanted();
 void note_replaced(uint64_t guest);                  // under objects_lock (alone): guest's object is about to change
 void purge_incarnations(uint64_t upto);              // under objects_lock (alone), from drain_objects: records <= upto

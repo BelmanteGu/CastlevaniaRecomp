@@ -76,6 +76,13 @@ void tag_object(uint64_t guest) {
     g_copy_home[id] = guest;
 }
 
+uint64_t copy_home(uint64_t guest) {
+    if (!copies_wanted() || guest <= 0x10000 || (guest & 7) || ld<uint64_t>(guest) != kCopyMagic) return guest;
+    std::lock_guard lk(objects_lock());
+    auto it = g_copy_home.find(ld<uint64_t>(guest + 8));
+    return it == g_copy_home.end() ? guest : it->second;
+}
+
 Object* find_copy(uint64_t guest, uint64_t mark) {
     if (ld<uint64_t>(guest) != kCopyMagic) return nullptr;
     auto it = g_copy_home.find(ld<uint64_t>(guest + 8));

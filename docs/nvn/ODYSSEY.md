@@ -133,3 +133,15 @@ reference. What we took, and what could help next:
 3. Intermittent crashes in the loading thread (`ExpHeap::~ExpHeap`, `InitializeThread`): a race, as Wonder had
    (DEBUG-2 #55-#64).
 4. Sound (own `audren` or the SDK's renderer with the right DeviceSink layout) and the Android build.
+
+## 13. The first picture (2026-10-14)
+
+Odyssey renders headless: the presented 1600x900 frames show the title menu ("はじめる", Mario and Cappy over the world
+map). The last cause of the black frames was the pool-snapshot rule (nvn_sets.cpp, `memory_rule`, written for Wonder's
+64x36 haze texture): Odyssey registers a struct on the stack in texture slot 0x101, then re-initializes that struct as
+its 1280x720 UI target before the replay. The rule saw "other memory" and sampled the pool's old copy (a 1600x900
+buffer nothing draws into: black). Without the rule (Odyssey only; Wonder keeps it) the slot follows the struct's
+current texture and the final composite shows the UI target. Also: `TexturePoolRegister` resolves a tagged struct copy
+to its original address (`copy_home`). The screenshot stays in private/odyssey (game assets are not committed).
+
+Next: the intermittent loading-thread crash, the 3D scene (the menu has none), sound, the Android build.

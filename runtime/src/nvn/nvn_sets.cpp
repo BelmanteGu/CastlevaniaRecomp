@@ -2,6 +2,7 @@
 // per draw (gather_textures), the sets built from the bound state (build_sets) and bound (bind_sets), and the draw's
 // shared inputs. The replay's CPU shortcuts of docs/nvn/PERF-PLAN.md live here and in nvn_draw.cpp; NX_DRAW_SLOW
 // turns them off (draw_slow, nvn_draw_state.h). Everything here runs under the GPU lock, one draw at a time.
+#include <nx/game.h>
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -91,7 +92,9 @@ void lookup_handle(uint64_t handle, uint64_t& texture, SamplerInfo& sampler, Vie
         // re-initialized in place (same memory, new size) is still followed (#45). NX_SNAPSHOT_MEMORY=0: as before.
         static const bool memory_rule = [] {
             const char* e = std::getenv("NX_SNAPSHOT_MEMORY");
-            return !(e && e[0] == '0');
+            // Wonder's rule: Odyssey re-inits a stack struct as its UI target while the pool still holds the scene buffer's
+            // copy, and the final composite must sample the struct's current texture (docs/nvn/ODYSSEY.md).
+            return std::string(game::kInfo.id) == "wonder" && !(e && e[0] == '0');
         }();
         if (texture && e.snapshot) {
             Texture* now = get<Texture>(texture);

@@ -587,6 +587,7 @@ void DescriptorPoolFinalize(CPU& c) { destroy(c.x[0]); }
 
 // nvnTexturePoolRegisterTexture / RegisterImage(pool, int id, const NVNtexture*, const NVNtextureView*)
 void TexturePoolRegister(CPU& c) {
+    c.x[2] = copy_home(c.x[2]);  // a copy of the struct on the stack names the texture it was copied from
     // The view may pick levels or layers (a bloom chain samples one mip of its target) and override the swizzle
     // (a font atlas in R8 is registered with alpha = R).
     ViewInfo v = read_view(c, c.x[3]);
