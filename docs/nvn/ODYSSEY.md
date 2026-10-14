@@ -12,7 +12,7 @@ and was never pushed. What is left, and what this page rebuilds from it:
 **Not recovered:** the generated code and the runtime changes made for Odyssey. The 14/10 `libodyssey.so` has about 46
 `NX_*` switches the current runtime lacks (`NX_FSR_*`, `NX_RACE_CHECK`, `NX_ADOPT_REAP`, `NX_NO_STABLE_POOL`,
 `NX_NO_STALE_TOKEN`, `NX_ROBUST_UBO`, `NX_POKE_*`, `NX_SNAP_3D*`, ...): work from after the merge #59 of 2026-10-02.
-If the Windows checkout still has it, push it; this page only restores what the data allows.
+If the Windows checkout still has it, push it; this page restores what the data allows.
 
 ## Method
 
@@ -32,21 +32,57 @@ If the Windows checkout still has it, push it; this page only restores what the 
 | sdk | 0x9267e8 | 20,937 | 0..0x3df000 / ..0x8cd000 / ..0x9267e8 |
 | subsdk0 | 0x598c28 | 9,850 | 0..0x2f5000 / ..0x55e000 / ..0x598c28 (not loaded) |
 
-## Run it (heavy: only when you mean to)
+Recompiling `main` handled 3,130,878 instructions and `sdk` 1,014,303, none unhandled (68 s and 25 s).
+
+## Run it
 
 ```sh
 tools/odyssey_setup.sh              # extract, nso, gen, build (or one step: tools/odyssey_setup.sh gen)
-NX_MEM_LIMIT_GB=6 private/odyssey/build/odyssey
+NX_MEM_LIMIT_GB=6 private/odyssey/build/odyssey              # a window
+NX_HEADLESS=1 NX_MUTE=1 NX_MEM_LIMIT_GB=6 NX_DUMP_FRAMES=300 private/odyssey/build/odyssey   # no window, frames in private/odyssey/frames
 ```
 
-`extract` unzips ~6 GB; `gen` recompiles two modules (Wonder's `main` took ~6 minutes and 2.4 GB; Odyssey's is
-smaller); `build` compiles the generated code (the first Wonder build took ~15 minutes). The pack's `config.txt` is
-the Android one (`NX_HANDHELD=1`, `NX_UPLOAD_RING_MB=256`, ...): copy to `private/odyssey/config.txt` only what a Mac
-needs.
+`extract` unzips ~6 GB; `gen` is about 2 minutes; `build` compiles the generated code (a few minutes here). The pack's
+`config.txt` is the Android one: copy to `private/odyssey/config.txt` only what a Mac needs. `private/odyssey/fonts/
+shared.ttf` is Wonder's system font (the pack has none).
 
-## Expected first problems
+## Bring-up log (2026-10-14, each step is one run and one fix)
 
-- Odyssey-specific HLE, or runtime patches, that were in the lost code: the first run will show which (unresolved
-  imports are logged once each).
-- The shaders in the pack were translated by the translator of that day; if the first frames are wrong, retranslate
-  with `tools/maxwell` (docs/nvn/TRANSLATOR.md) before suspecting the runtime.
+Odyssey's SDK is older (NVN 53.13, SDK 3.x) than the one the runtime grew up on (SDK 16.2, NVN 55.15), so most of the
+fixes are "this value was Wonder's".
+
+| # | What stopped | Cause | Fix |
+|---|---|---|---|
+| 1 | call into `sdk+30` | `kDtInit = 0x30` is Wonder's; Odyssey's `DT_INIT` is 0x24 | `ModuleInfo::dt_init`, emitted by the generator (0 = the old 0x30) |
+| 2 | crash in `nn::vi::SetLayerScalingMode` | the fake layer pointer is dereferenced | no-op HLE |
+| 3 | `sead::Graphics::sInstance` null | the game requires NVN API 53.13 (`cmp w8, #0x35` / `#0xd`), the runtime answered 55.15 | per-game version in `nvnDeviceGetInteger` |
+| 4 | access to `sdk+0xd34890` | the NVN format table is at a fixed SDK 16.2 address | `nvn_format_info.inc`: block size and bytes of the 0xd0 NVN formats (API facts), used when the game is not Wonder |
+| 5 | call to address 0 | `nvnTextureBuilderGetPackagedTextureLayout` does not exist in NVN 53 | `driver()` returns 0 and logs once when the SDK driver lacks a proc |
+| 6 | abort in `nn::settings::GetLanguageCode` | `set` service is a stub | `set`: language code `en-US`, region |
+| 7 | crash in `nn::hid::InitializeDebugPad` | debug pad, touch screen, controller colour not covered | API-level answers (`hle_hid.cpp`) |
+| 8 | crash in `nn::nfp::Initialize` | amiibo service | `hle_nfp.cpp`: no reader; `prepo` dropped |
+| 9 | font engine `LoadFont` error 0x193 | Odyssey never calls `ScalableFontEngineHelper::Decode`: `nn::pl` itself returns the TrueType data | `hle_pl.cpp` returns the raw TTF unless the game is Wonder |
+| 10 | main thread waits in `HardwareManager::AttachMemoryPool` | the in-process AudioRenderer is tied to SDK 16 addresses | `games/odyssey/audio.cpp`: pools report attached (1), silent for now |
+| 11 | abort in `AcquireAudioDeviceSwitchNotification` | audio device functions | answered in `games/odyssey/audio.cpp` |
+| 12 | presents did nothing: `window: 0 textures` | NVN 53 cannot read the window builder's textures back | `nvnWindowBuilderSetTextures` is seen by the runtime and the list kept |
+
+After step 12 the game runs its frame loop at 60 fps with no crash, mounts the RomFS, creates the graphics, loads the
+mode-select layouts and sound banks, and presents frames.
+
+## Open
+
+- **First frames are black.** Only a handful of full-screen draws are replayed in the first minutes: the game is still
+  loading (see the file trace below). Next: let it run longer, then check what the first real draws sample.
+- **Sound.** The in-process AudioRenderer needs Odyssey's own addresses: `ExecuteAudioRendererRendering` at sdk+188a00,
+  the renderer's vtable at sdk+8e3238, `AudioRenderSystem::GetExecutionMode` / `GetRenderingDevice` (the render system
+  is at `impl + 0x50` here, `+ 0x60` in SDK 16), and the DeviceSink layout. Then `games/odyssey/audio.cpp` goes.
+- **Odyssey-specific code of the lost work** (the `NX_*` switches listed above) is unknown until it shows up in a run.
+- **Android build** of Odyssey: not started (`games/odyssey/AndroidManifest.xml` and the Java home screen).
+- Wonder's own build must be rebuilt and run once after these changes (`ModuleInfo` grew, `nn::pl` and the NVN format
+  path are per-game now) before merging.
+
+## Tools used
+
+`tools/flat_to_nso.py` (NSO from a flat image), `tools/odyssey_setup.sh`, `NX_TRACE_FS=1`, `NX_TRACE_DRAWS=0
+NX_TRACE_COUNT=n`, `sample <pid>` (where each thread waits), and, temporarily, instrumenting a few generated functions
+to print their arguments and result (copy the generated file, rename the function `_impl`, wrap it; restore after).
