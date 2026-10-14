@@ -84,6 +84,7 @@ uint64_t copy_home(uint64_t guest) {
 }
 
 Object* find_copy(uint64_t guest, uint64_t mark) {
+    if (guest < 0x10000 || guest >= 0x1000000000ull) return nullptr;  // host keys (pool snapshots), not guest memory
     if (ld<uint64_t>(guest) != kCopyMagic) return nullptr;
     auto it = g_copy_home.find(ld<uint64_t>(guest + 8));
     if (it == g_copy_home.end() || it->second == guest) return nullptr;

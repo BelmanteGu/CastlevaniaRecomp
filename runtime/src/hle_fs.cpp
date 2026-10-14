@@ -437,6 +437,36 @@ void DeleteDirectoryRecursively(CPU& c) {
     c.x[0] = ec ? kPathNotFound : kOk;
 }
 
+// SDK 3.x spellings (Odyssey): CreateFile takes an option word, saves commit with CommitSaveData, and a few calls
+// Wonder never makes exist (rename, delete directory, free space).
+void RenameFile(CPU& c) {  // (old, new)
+    std::lock_guard lk(g_fs);
+    fs::path a = resolve(cstr(c.x[0])), b = resolve(cstr(c.x[1]));
+    std::error_code ec;
+    if (a.empty() || b.empty() || !fs::exists(a, ec)) {
+        c.x[0] = kPathNotFound;
+        return;
+    }
+    if (fs::exists(b, ec)) {
+        c.x[0] = kPathAlreadyExists;
+        return;
+    }
+    fs::rename(a, b, ec);
+    c.x[0] = ec ? kPathNotFound : kOk;
+}
+
+void DeleteDirectory(CPU& c) {
+    std::lock_guard lk(g_fs);
+    fs::path p = resolve(cstr(c.x[0]));
+    std::error_code ec;
+    c.x[0] = !p.empty() && fs::remove(p, ec) ? kOk : kPathNotFound;
+}
+
+void GetFreeSpaceSize(CPU& c) {  // (int64* out, path): plenty
+    if (c.x[0]) st<int64_t>(c.x[0], int64_t(8) << 30);
+    c.x[0] = kOk;
+}
+
 }  // namespace
 
 NX_HLE("_ZN2nn2fs22QueryMountRomCacheSizeEPm", QueryMountRomCacheSize);
@@ -489,5 +519,13 @@ std::string read_game_file(const std::string& relative_to_romfs) {
     std::fclose(f);
     return s;
 }
+
+NX_HLE("_ZN2nn2fs10CreateFileEPKcli", CreateFile);  // (path, size, option): the option is ignored
+NX_HLE("_ZN2nn2fs14CommitSaveDataEPKc", Commit);
+NX_HLE("_ZN2nn2fs10RenameFileEPKcS2_", RenameFile);
+NX_HLE("_ZN2nn2fs15RenameDirectoryEPKcS2_", RenameFile);
+NX_HLE("_ZN2nn2fs15DeleteDirectoryEPKc", DeleteDirectory);
+NX_HLE("_ZN2nn2fs16GetFreeSpaceSizeEPlPKc", GetFreeSpaceSize);
+NX_HLE("_ZN2nn2fs17GetTotalSpaceSizeEPlPKc", GetFreeSpaceSize);
 
 }  // namespace nx

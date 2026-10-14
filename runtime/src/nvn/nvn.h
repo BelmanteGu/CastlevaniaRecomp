@@ -125,7 +125,7 @@ T* get(uint64_t guest) {
         {
             std::shared_lock lk(objects_lock());
             Object* o = find_object(guest, t_replay_mark);
-            if (!o && guest > 0x10000 && (guest & 7) == 0 && copies_wanted()) o = find_copy(guest, t_replay_mark);
+            if (!o && guest > 0x10000 && guest < 0x1000000000ull && (guest & 7) == 0 && copies_wanted()) o = find_copy(guest, t_replay_mark);
             p = dynamic_cast<T*>(o);
         }
         if (p) s = {guest, serial, p};
@@ -144,7 +144,7 @@ T* get(uint64_t guest) {
     {
         std::shared_lock lk(ol);
         Object* o = find_object(guest, mark);
-        if (!o && guest > 0x10000 && (guest & 7) == 0 && copies_wanted()) o = find_copy(guest, mark);
+        if (!o && guest > 0x10000 && guest < 0x1000000000ull && (guest & 7) == 0 && copies_wanted()) o = find_copy(guest, mark);
         p = dynamic_cast<T*>(o);
     }
     e = {guest, gen, mark, p};
