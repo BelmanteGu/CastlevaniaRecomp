@@ -65,6 +65,11 @@ ServiceRegistrar r_aoc("aoc:u", [] {
 ServiceRegistrar r_set("set", [] {
     return make("set", [](Service& s) {
         static const char kEnglish[8] = {'e', 'n', '-', 'U', 'S', 0, 0, 0};
+        static const char kLanguages[][8] = {{'j', 'a'}, {'e', 'n', '-', 'U', 'S'}, {'f', 'r'}, {'d', 'e'}, {'i', 't'},
+                                             {'e', 's'}, {'z', 'h', '-', 'C', 'N'}, {'k', 'o'}, {'n', 'l'}, {'p', 't'},
+                                             {'r', 'u'}, {'z', 'h', '-', 'T', 'W'}, {'e', 'n', '-', 'G', 'B'},
+                                             {'f', 'r', '-', 'C', 'A'}, {'e', 's', '-', '4', '1', '9'}};
+        static constexpr uint32_t kLanguageCount = sizeof kLanguages / sizeof *kLanguages;
         s.cmds[0] = [](IpcCtx& c) {  // GetLanguageCode
             uint64_t code = 0;
             std::memcpy(&code, kEnglish, 8);
@@ -72,13 +77,15 @@ ServiceRegistrar r_set("set", [] {
             return 0u;
         };
         s.cmds[1] = [](IpcCtx& c) {  // GetAvailableLanguageCodes: out s32 count, buffer of codes
+            // The whole list in nn::settings::Language order: the SDK caches it and LanguageCode::Make(i) indexes it.
             Buffer b = c.out_buf(0);
             uint32_t n = 0;
-            if (b.addr && b.size >= 8) std::memcpy(reinterpret_cast<void*>(b.addr), kEnglish, 8), n = 1;
+            for (; n < kLanguageCount && b.addr && b.size >= 8 * (n + 1); n++)
+                std::memcpy(reinterpret_cast<void*>(b.addr + 8 * n), kLanguages[n], 8);
             c.push<int32_t>(int32_t(n));
             return 0u;
         };
-        s.cmds[3] = [](IpcCtx& c) { c.push<int32_t>(1); return 0u; };  // GetAvailableLanguageCodeCount
+        s.cmds[3] = [](IpcCtx& c) { c.push<int32_t>(int32_t(kLanguageCount)); return 0u; };  // GetAvailableLanguageCodeCount
         s.cmds[4] = [](IpcCtx& c) { c.push<int32_t>(1); return 0u; };  // GetRegionCode: 1 = Americas (USA)
     });
 });

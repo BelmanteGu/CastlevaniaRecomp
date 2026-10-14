@@ -571,7 +571,30 @@ uint64_t submit_start_ns() { return g_submit_ns; }
 
 // Entry points of the draws and dispatches for draw_command (nvn_draw_state.cpp).
 bool draw_call(VkCommandBuffer cb, const Targets& t, uint32_t mode, bool indexed, const Cmd& c) {
-    return draw(cb, t, mode, indexed, c);
+    // A depth-format image named as a colour target (Metal refuses the pipeline and aborts: "D32Float is not color
+    // renderable"): it is the pass's depth when none is set, else it is left out.
+    bool bad = false;
+    for (uint32_t k = 0; k < t.color_count && !bad; k++) {
+        GpuImage* img = t.colors[k] ? image_of(t.colors[k]) : nullptr;
+        bad = img && img->aspect != VK_IMAGE_ASPECT_COLOR_BIT;
+    }
+    if (!bad) return draw(cb, t, mode, indexed, c);
+    Targets fixed = t;
+    fixed.color_count = 0;
+    for (uint32_t k = 0; k < t.color_count; k++) {
+        GpuImage* img = t.colors[k] ? image_of(t.colors[k]) : nullptr;
+        if (img && img->aspect != VK_IMAGE_ASPECT_COLOR_BIT) {
+            static int n = 0;
+            if (n++ < 5) log("nvn: colour target %u of a pass is a depth image (%llx): %s", k, (unsigned long long)t.colors[k], fixed.depth ? "left out" : "used as depth");
+            if (!fixed.depth) fixed.depth = t.colors[k], fixed.views.level[8] = t.views.level[k], fixed.views.layer[8] = t.views.layer[k];
+            continue;
+        }
+        uint32_t d = fixed.color_count++;
+        fixed.colors[d] = t.colors[k];
+        fixed.views.level[d] = t.views.level[k], fixed.views.layer[d] = t.views.layer[k], fixed.views.format[d] = t.views.format[k];
+    }
+    for (uint32_t k = fixed.color_count; k < 8; k++) fixed.colors[k] = 0;
+    return draw(cb, fixed, mode, indexed, c);
 }
 void dispatch_call(VkCommandBuffer cb, const Cmd& c) { dispatch(cb, c); }
 

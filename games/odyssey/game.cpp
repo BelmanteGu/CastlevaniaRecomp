@@ -15,3 +15,16 @@ void game::renderer_start() {}
 void game::first_frame() {}
 
 }  // namespace nx
+
+// The movie player lives in subsdk0 (not loaded: docs/nvn/ODYSSEY.md): its decoder calls end in null objects. The
+// player's two worker threads return at once (hooks in the generated code: NX_HOOKS=0x4b44cc,0x4b4a68 in
+// tools/odyssey_setup.sh), so no movie is decoded and the game goes on.
+bool nx_game_hook(unsigned long long addr, nx::CPU& c) {
+    switch (addr & 0xFFFFFFFFull) {
+        case 0x4b44cc:  // MovieDecoderPlayer::OperateThreadFunction
+        case 0x4b4a68:  // MovieDecoderPlayer::InputReadThreadFunction
+            c.x[0] = 0;
+            return true;
+    }
+    return false;
+}

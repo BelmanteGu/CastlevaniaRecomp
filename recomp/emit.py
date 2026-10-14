@@ -130,6 +130,9 @@ class Emitter(ExtOps, VecLdSt, IntOps, FpOps, NeonOps, NeonWideOps):
         # Debug: NX_TRACE_SP=0xADDR,... logs SP after every instruction that changes it in those functions.
         import os
         self.trace_sp = {int(x, 16) for x in os.environ.get("NX_TRACE_SP", "").split(",") if x}
+        # NX_HOOKS=0xADDR,...: those functions first ask the game (nx_game_hook, games/<game>/game.cpp) and return when it
+        # answers true: the way to replace a function of the module itself (e.g. one that needs a library not loaded).
+        self.hooks = {int(x, 16) for x in os.environ.get("NX_HOOKS", "").split(",") if x}
         self.unhandled = collections.Counter()
         self.handled = 0
 
@@ -252,6 +255,9 @@ class Emitter(ExtOps, VecLdSt, IntOps, FpOps, NeonOps, NeonWideOps):
             body.append((a, f"{stmt} // {i.mnemonic} {i.op_str}"))
             last_term = i.mnemonic in ("b", "br", "ret", "udf", "brk") or stmt.endswith("return; }")
         out = [f"void {self.fn(f.start)}(nx::CPU& NX_RESTRICT c) {{"]
+        if f.start in self.hooks:
+            out.append("    bool nx_game_hook(unsigned long long, nx::CPU&);")
+            out.append(f"    if (nx_game_hook({B} + {f.start:#x}ull, c)) return;")
         sj = self.setjmp_sites
         if sj:
             # Functions that call setjmp run inside a try: a longjmp on one of their buffers resumes after the call.

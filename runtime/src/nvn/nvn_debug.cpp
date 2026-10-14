@@ -245,7 +245,7 @@ bool frame_dump_due(uint64_t presents) {
         }
     }
     if (left && presents % every == 0) return left--, true;
-    return frame_dump_every() && presents % frame_dump_every() == 0;
+    return frame_dump_every() && (presents % frame_dump_every() == 0 || presents <= 3);  // the first frames too
 }
 
 namespace {

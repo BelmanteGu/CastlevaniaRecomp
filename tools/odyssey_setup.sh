@@ -30,7 +30,7 @@ for s in $steps; do
         for m in main sdk; do $PY tools/flat_to_nso.py "$ROOT/analysis/$m.bin" "$ROOT/nso/$m"; done
         ;;
     gen)
-        $PY -m recomp "$ROOT/nso/main" "$ROOT/gen/main" --name main --base 0x4000000000
+        NX_HOOKS=0x4b44cc,0x4b4a68 $PY -m recomp "$ROOT/nso/main" "$ROOT/gen/main" --name main --base 0x4000000000
         $PY -m recomp "$ROOT/nso/sdk" "$ROOT/gen/sdk" --name sdk --base 0x4010000000
         ;;
     build)
