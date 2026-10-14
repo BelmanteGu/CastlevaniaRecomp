@@ -129,6 +129,7 @@ def write_table(path, m, an, e, name, base):
         out.write(f"    relocs, {len(m.relocs)},\n")
         out.write(f"    symbols, {len(m.symbols)},\n")
         out.write(f"    init_array, {len(m.init_array)}, fini_array, {len(m.fini_array)},\n")
+        out.write(f"    {m.dynamic.get(nso.DT_INIT, 0):#x},\n")
         out.write("};\n")
 
 

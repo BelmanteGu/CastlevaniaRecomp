@@ -1,5 +1,6 @@
 // Small services that only need to answer "yes, fine": parental controls, add-on content, logging, power.
 #include <cstdlib>
+#include <cstring>
 #include "ipc.h"
 
 namespace nx {
@@ -56,6 +57,29 @@ ServiceRegistrar r_aoc("aoc:u", [] {
             c.out_copy.push_back(handle_add(e));
             return 0u;
         };
+    });
+});
+
+// set: the console's language and region (nn::settings::GetLanguageCode and friends), English (US) / Americas.
+// Wonder reads none of it; Odyssey's sead::RegionLanguageMgr aborts without an answer. LanguageCode is 8 ASCII bytes.
+ServiceRegistrar r_set("set", [] {
+    return make("set", [](Service& s) {
+        static const char kEnglish[8] = {'e', 'n', '-', 'U', 'S', 0, 0, 0};
+        s.cmds[0] = [](IpcCtx& c) {  // GetLanguageCode
+            uint64_t code = 0;
+            std::memcpy(&code, kEnglish, 8);
+            c.push<uint64_t>(code);
+            return 0u;
+        };
+        s.cmds[1] = [](IpcCtx& c) {  // GetAvailableLanguageCodes: out s32 count, buffer of codes
+            Buffer b = c.out_buf(0);
+            uint32_t n = 0;
+            if (b.addr && b.size >= 8) std::memcpy(reinterpret_cast<void*>(b.addr), kEnglish, 8), n = 1;
+            c.push<int32_t>(int32_t(n));
+            return 0u;
+        };
+        s.cmds[3] = [](IpcCtx& c) { c.push<int32_t>(1); return 0u; };  // GetAvailableLanguageCodeCount
+        s.cmds[4] = [](IpcCtx& c) { c.push<int32_t>(1); return 0u; };  // GetRegionCode: 1 = Americas (USA)
     });
 });
 

@@ -73,6 +73,9 @@ void GetDisplayVsyncEvent(CPU& c) {  // (os::SystemEventType*, Display*)
 }  // namespace
 
 NX_HLE("_ZN2nn2vi10InitializeEv", ok);
+// (Layer*, ScalingMode): Odyssey's sead::GameFramework sets it; the layer is our opaque pointer, and the window is
+// scaled by the platform's own present, so there is nothing to do.
+NX_HLE("_ZN2nn2vi19SetLayerScalingModeEPNS0_5LayerENS0_11ScalingModeE", ok);
 NX_HLE("_ZN2nn2vi18OpenDefaultDisplayEPPNS0_7DisplayE", OpenDefaultDisplay);
 NX_HLE("_ZN2nn2vi11CreateLayerEPPNS0_5LayerEPNS0_7DisplayE", CreateLayer);
 NX_HLE("_ZN2nn2vi15GetNativeWindowEPPvPNS0_5LayerE", GetNativeWindow);

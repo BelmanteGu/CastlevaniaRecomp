@@ -9,6 +9,9 @@
 // 64-byte aligned in width and block-aligned in height. Pre-tiled data (BNTX) is laid out the same way, so the
 // sizes must not come out smaller than the real driver's.
 #include <algorithm>
+#include <string>
+
+#include <nx/game.h>
 
 #include "nvn.h"
 
@@ -23,7 +26,16 @@ struct FormatInfo {
     uint32_t block_w = 1, block_h = 1, bytes = 4;
 };
 
+#include "nvn_format_info.inc"
+
 FormatInfo format_info(uint32_t format) {
+    // Wonder reads its SDK's own table; every other game uses the built-in one (the table's place depends on the SDK).
+    static const bool builtin = std::string(game::kInfo.id) != "wonder";
+    if (builtin) {
+        FormatInfo f;
+        if (format < kFormatCount) f = {kBuiltinFormats[format][0], kBuiltinFormats[format][1], kBuiltinFormats[format][2]};
+        return f;
+    }
     static uint64_t sdk = [] {
         uint64_t loader = find_symbol("nvnBootstrapLoader");
         const LoadedModule* m = module_at(loader);

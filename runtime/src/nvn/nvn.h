@@ -38,8 +38,16 @@ uint64_t scratch(CPU& c, size_t size);
 float guest_call_f(CPU& c, uint64_t fn, std::initializer_list<uint64_t> args);
 
 // Calls the SDK driver's `name` (a getter of a builder or state object).
+// A game whose SDK driver is older than the proc (Odyssey's NVN 53 lacks nvnTextureBuilderGetPackagedTextureLayout)
+// gets 0 and one log line, not a call to address 0.
 inline uint64_t driver(CPU& c, const char* name, std::initializer_list<uint64_t> args) {
-    return guest_call(c, real_proc(c, name), args);
+    uint64_t fn = real_proc(c, name);
+    if (!fn) {
+        static std::atomic<int> logged{0};
+        if (logged.fetch_add(1) < 20) log("nvn: the SDK driver has no %s: 0", name);
+        return 0;
+    }
+    return guest_call(c, fn, args);
 }
 
 // ---- host objects ---------------------------------------------------------------------------------------------

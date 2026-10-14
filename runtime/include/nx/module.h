@@ -43,6 +43,7 @@ struct ModuleInfo {
     size_t init_count;
     const uint64_t* fini_array;
     size_t fini_count;
+    uint64_t dt_init = 0;  // DT_INIT (module-relative); 0: not recorded, the runtime assumes 0x30 (Wonder, Hades)
 };
 
 constexpr uint32_t R_AARCH64_ABS64 = 257;

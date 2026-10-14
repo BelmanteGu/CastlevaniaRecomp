@@ -204,6 +204,28 @@ void noop(CPU& c) { c.x[0] = 0; }
 
 }  // namespace
 
+// Older SDKs (Odyssey, NVN 53) also set up the debug pad and the touch screen, and ask for the controller colour. Our
+// answers: a debug pad with nothing pressed (DebugPadState is 0x20 bytes), no touches (TouchScreenState<1>: sampling
+// number, then the count), a black controller (NpadControllerColor is two u32 colours).
+void GetDebugPadState(CPU& c) {
+    if (c.x[0]) std::memset(reinterpret_cast<void*>(c.x[0]), 0, 0x20);
+}
+void GetTouchScreenState1(CPU& c) {
+    if (c.x[0]) std::memset(reinterpret_cast<void*>(c.x[0]), 0, 0x10);
+}
+void GetNpadControllerColor(CPU& c) {  // (main*, sub*, const NpadIdType&) -> Result
+    if (c.x[0]) std::memset(reinterpret_cast<void*>(c.x[0]), 0, 8);
+    if (c.x[1]) std::memset(reinterpret_cast<void*>(c.x[1]), 0, 8);
+    c.x[0] = 0;
+}
+NX_HLE("_ZN2nn3hid18InitializeDebugPadEv", noop);
+NX_HLE("_ZN2nn3hid16GetDebugPadStateEPNS0_13DebugPadStateE", GetDebugPadState);
+NX_HLE("_ZN2nn3hid21InitializeTouchScreenEv", noop);
+NX_HLE("_ZN2nn3hid19GetTouchScreenStateILm1EEEvPNS0_16TouchScreenStateIXT_EEE", GetTouchScreenState1);
+NX_HLE("_ZN2nn3hid22GetNpadControllerColorEPNS0_19NpadControllerColorES2_RKj", GetNpadControllerColor);
+NX_HLE("_ZN2nn3hid23MergeSingleJoyAsDualJoyERKjS2_", noop);
+NX_HLE("_ZN2nn3hid28SetNpadJoyAssignmentModeDualERKj", noop);
+NX_HLE("_ZN2nn3hid30SetNpadJoyAssignmentModeSingleERKjNS0_17NpadJoyDeviceTypeE", noop);
 NX_HLE("_ZN2nn3hid14InitializeNpadEv", noop);
 NX_HLE("_ZN2nn3hid24SetSupportedNpadStyleSetENS_4util10BitFlagSetILi32ENS0_12NpadStyleTagEEE", noop);
 NX_HLE("_ZN2nn3hid18SetNpadJoyHoldTypeENS0_15NpadJoyHoldTypeE", noop);

@@ -1,7 +1,9 @@
 // NVN device (docs/NVN.md, phases N2-N3). Values come from what the game checks and from the SDK's own NVN driver
 // (recompiled in sdk; NX_NVN_REAL=1 records where each of its procs lives, see nvn_trace.cpp).
 #include <map>
+#include <string>
 
+#include <nx/game.h>
 #include <nx/runtime.h>
 
 namespace nx {
@@ -115,8 +117,20 @@ const std::map<uint32_t, int32_t> kDeviceInfo = {
     {98, 0x0},  // provisional: the driver reads [dev+0xbc]
 };
 
+// The NVN API version each game checks right after nvnDeviceInitialize (pnames 0 and 1): the game takes a driver whose
+// major is exactly this and whose minor is at least this. Wonder: 55.15 (main+5a7b48). Odyssey: 53.13 (main+731358,
+// `cmp w8, #0x35` and `cmp w8, #0xd`); its other values below are still Wonder's, see nvn_device.cpp's header.
+int32_t api_version(uint32_t pname) {
+    static const bool odyssey = std::string(game::kInfo.id) == "odyssey";
+    return odyssey ? (pname == 0 ? 53 : 13) : (pname == 0 ? 0x37 : 0xf);
+}
+
 void nvnDeviceGetInteger(CPU& c) {
     uint32_t pname = uint32_t(c.x[1]);
+    if (pname <= 1) {
+        if (c.x[2]) st<int32_t>(c.x[2], api_version(pname));
+        return;
+    }
     auto it = kDeviceInfo.find(pname);
     if (it == kDeviceInfo.end()) log("nvn: nvnDeviceGetInteger(%u) unknown -> 0 (lr %s)", pname, describe(c.x[30]).c_str());
     if (c.x[2]) st<int32_t>(c.x[2], it == kDeviceInfo.end() ? 0 : it->second);

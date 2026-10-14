@@ -47,7 +47,8 @@ void msr(CPU& c, uint32_t sysreg, uint64_t value) {
 // a TLS allocator (SetMemoryAllocatorForThreadLocal, in nninitStartup), so rtld's initializer callback does nothing
 // and the modules are initialized right before nnMain, SDK first. Static TLS itself comes from the kernel
 // (kernel.cpp: a block per thread at TLS region +0x1F0, where nn::os loads TPIDR_EL0 from).
-constexpr uint64_t kDtInit = 0x30;
+constexpr uint64_t kDtInit = 0x30;  // where Wonder's and Hades' modules start their DT_INIT; others record theirs
+static uint64_t dt_init(const ModuleInfo& m) { return m.dt_init ? m.dt_init : kDtInit; }
 
 static void call_preserving(CPU& c, uint64_t target) {
     uint64_t saved[13];
@@ -61,7 +62,7 @@ static void call_preserving(CPU& c, uint64_t target) {
 // that load.
 static uint64_t init_status_addr(const ModuleInfo& m) {
     uint64_t page[32] = {};
-    for (uint64_t pc = m.base + kDtInit; pc < m.base + kDtInit + 0x40; pc += 4) {
+    for (uint64_t pc = m.base + dt_init(m); pc < m.base + dt_init(m) + 0x40; pc += 4) {
         uint32_t w = ld<uint32_t>(pc);
         if ((w & 0x9F000000) == 0x90000000) {  // adrp
             int64_t imm = int64_t(((w >> 5) & 0x7FFFF) << 2 | ((w >> 29) & 3)) << 43 >> 31;  // sign-extended << 12
@@ -78,7 +79,7 @@ static uint64_t init_status_addr(const ModuleInfo& m) {
 // sdk empty). Returns false when the pattern is not there (SDK 9 modules have no .tdata to worry about).
 static bool tdata_range(const ModuleInfo& m, uint64_t& start, uint64_t& end) {
     uint64_t page[32] = {}, lo = ~0ull, hi = 0;
-    for (uint64_t pc = m.base + kDtInit; pc < m.base + kDtInit + 0x100; pc += 4) {
+    for (uint64_t pc = m.base + dt_init(m); pc < m.base + dt_init(m) + 0x100; pc += 4) {
         uint32_t w = ld<uint32_t>(pc);
         if ((w & 0x9F000000) == 0x90000000) {  // adrp
             int64_t imm = int64_t(((w >> 5) & 0x7FFFF) << 2 | ((w >> 29) & 3)) << 43 >> 31;
@@ -94,7 +95,7 @@ static bool tdata_range(const ModuleInfo& m, uint64_t& start, uint64_t& end) {
 }
 
 static void init_module(CPU& c, const ModuleInfo& m) {
-    call_preserving(c, m.base + kDtInit);
+    call_preserving(c, m.base + dt_init(m));
     uint32_t status = ld<uint32_t>(init_status_addr(m));
     if (status == 1)
         for (size_t k = 0; k < m.init_count; k++) call_preserving(c, m.base + m.init_array[k]);
