@@ -77,6 +77,17 @@ struct StorageKey {
 };
 std::map<StorageKey, std::weak_ptr<GpuImage>> g_live_images;
 
+// Has the GPU rendered into the image this texture would sample (its own, or a live one over the same storage)? A pool
+// copy of a re-initialized struct that never was a render target has nothing worth following (nvn_sets.cpp).
+bool texture_gpu_rendered(const Texture& t) {
+    if (t.image) return t.image->rendered;
+    StorageKey key{t.memory, t.format, t.width, t.height, t.depth, t.levels, t.target, t.samples, 0};
+    auto it = g_live_images.find(key);
+    if (it == g_live_images.end()) return false;
+    auto live = it->second.lock();
+    return live && live->rendered;
+}
+
 GpuImage* image_of(uint64_t guest) {
     Texture* t = get<Texture>(guest);
     if (!t) return nullptr;

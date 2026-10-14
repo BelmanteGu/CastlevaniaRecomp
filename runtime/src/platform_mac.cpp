@@ -448,6 +448,8 @@ int vulkan_create_surface(void* instance, void* native_window, uint64_t* surface
 
 // ---- crash handler and entry ----------------------------------------------------------------------------------
 
+namespace nx { void dbg_ring_dump(); }
+
 namespace {
 
 void crash_handler(int sig, siginfo_t* info, void* uc) {
@@ -464,7 +466,23 @@ void crash_handler(int sig, siginfo_t* info, void* uc) {
         nx::log("  x%-2d %016llx %016llx %016llx %016llx", k, (unsigned long long)c.x[k], (unsigned long long)c.x[k + 1],
                 (unsigned long long)c.x[k + 2], (unsigned long long)c.x[k + 3]);
     nx::backtrace(c);
-    signal(sig, SIG_DFL);
+    nx::dbg_ring_dump();
+    signal(sig, SIG_DFL);  // from here a second fault ends the process
+    if (std::getenv("NX_CRASH_MEM"))  // NX_CRASH_MEM=1: 12 words behind the guest pointers in x19-x21 (and their vtables)
+        for (int k = 19; k <= 21; k++) {
+            uint64_t a = c.x[k];
+            if (a < 0x100000000ull || a >= 0x1000000000ull) continue;
+            std::string line;
+            char t[24];
+            for (int w = 0; w < 24; w++) {
+                std::snprintf(t, sizeof t, " %llx", (unsigned long long)nx::ld<uint64_t>(a + 8 * w));
+                line += t;
+            }
+            nx::log("  mem[x%d=%llx]:%s", k, (unsigned long long)a, line.c_str());
+            uint64_t vt = nx::ld<uint64_t>(a);
+            if (vt >= 0x100000000ull && vt < 0x1000000000ull)
+                nx::log("    vtable %llx: %s", (unsigned long long)vt, nx::describe(nx::ld<uint64_t>(vt + 0x30)).c_str());
+        }
     raise(sig);
 }
 

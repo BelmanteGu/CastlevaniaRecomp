@@ -92,9 +92,7 @@ void lookup_handle(uint64_t handle, uint64_t& texture, SamplerInfo& sampler, Vie
         // re-initialized in place (same memory, new size) is still followed (#45). NX_SNAPSHOT_MEMORY=0: as before.
         static const bool memory_rule = [] {
             const char* e = std::getenv("NX_SNAPSHOT_MEMORY");
-            // Wonder's rule: Odyssey re-inits a stack struct as its UI target while the pool still holds the scene buffer's
-            // copy, and the final composite must sample the struct's current texture (docs/nvn/ODYSSEY.md).
-            return std::string(game::kInfo.id) == "wonder" && !(e && e[0] == '0');
+            return !(e && e[0] == '0');
         }();
         if (texture && e.snapshot) {
             Texture* now = get<Texture>(texture);
@@ -103,7 +101,10 @@ void lookup_handle(uint64_t handle, uint64_t& texture, SamplerInfo& sampler, Vie
                          (now->memory != then->memory || now->width != then->width || now->height != then->height ||
                           now->depth != then->depth || now->levels != then->levels);
             moved = moved || (now && then && memory_rule && now->memory != then->memory);
-            if (then && (!now || moved || now->target != then->target || now->format != then->format)) texture = e.snapshot;
+            // A registered copy the GPU never rendered into is not worth following over the struct's current texture:
+            // Odyssey registers a 1600x900 buffer nothing draws to, and re-initializes that struct as its UI target.
+            bool follow = !now || now->target != then->target || now->format != then->format || texture_gpu_rendered(*then);
+            if (then && (!now || moved || now->target != then->target || now->format != then->format) && follow) texture = e.snapshot;
         }
         if (view && e.has_view) *view = e.view;
     }

@@ -9,6 +9,7 @@
 #include <set>
 
 #include "nvn.h"
+#include "nvn_vk.h"
 #include "platform.h"
 
 namespace nx::nvn {
@@ -482,8 +483,12 @@ void hand_image_to_snapshots(uint64_t guest) {  // under objects_lock: the textu
     for (uint64_t key : s->second) {
         auto so = objects().find(key);
         auto* snap = so == objects().end() ? nullptr : dynamic_cast<Texture*>(so->second.get());
-        // Cubes and cube arrays only (the light probes): inheriting every image kept ~450 per second alive.
-        if (!snap || !t || !t->image || snap->image || (t->target != 8 && t->target != 9)) continue;
+        // Cubes and cube arrays only (the light probes): inheriting every image kept ~450 per second alive. Other games
+        // (copies_wanted: not Wonder) keep the images GPU-rendered too: Odyssey registers a stack struct as the scene
+        // buffer, then re-initializes the struct, and the slot still means the buffer (docs/nvn/ODYSSEY.md #13).
+        static const bool rendered_too = copies_wanted();
+        bool wanted = t && (t->target == 8 || t->target == 9 || (rendered_too && t->image && t->image->rendered));
+        if (!snap || !t || !t->image || snap->image || !wanted) continue;
         snap->image = t->image;
         g_snapshot_images.push_back({key, now});
     }
