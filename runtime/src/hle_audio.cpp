@@ -13,7 +13,10 @@
 #include <deque>
 #include <mutex>
 #include <thread>
+#include <string>
 #include <vector>
+
+#include <nx/game.h>
 
 #include "kernel.h"
 #include "platform.h"
@@ -179,8 +182,20 @@ void CreateAudioRendererManagerByHipc(CPU& c) {
 // the frame's commands and runs the sdk's own DSP command processor on the calling thread, and its render system
 // (impl + 0x60) signals its own event, which has no kernel object in process. A guest thread of ours renders every
 // 5 ms and signals the game's event itself, then sends the frame's final mix to the host device.
-constexpr uint64_t kRendererVtable = 0xd04910;     // sdk: vtable of the sf object wrapping AudioRendererImpl
-constexpr uint64_t kExecuteRendering = 0x20cac8;   // sdk: AudioRendererImpl::ExecuteAudioRendererRendering
+// What differs between the SDKs the games were built with (each address and offset read from that SDK's own code):
+// the vtable of the sf object wrapping AudioRendererImpl, AudioRendererImpl::ExecuteAudioRendererRendering, where the
+// render system sits in the impl and its execution mode / rendering device inside it. SDK 16.2 is Wonder's; Odyssey's
+// (SDK 3) has them elsewhere (docs/nvn/ODYSSEY.md). capture: the final mix is taken from the DeviceSink command (its
+// layout is SDK 16's: Odyssey plays silent until that is read from its SDK).
+struct SdkAudio {
+    uint64_t vtable, execute, system_offset, mode_offset, device_offset;
+    bool capture;
+};
+const SdkAudio& sdk_audio() {
+    static const SdkAudio a = std::string(game::kInfo.id) == "odyssey" ? SdkAudio{0x8e3238, 0x188a00, 0x50, 0x260, 0x264, false}
+                                                                    : SdkAudio{0xd04910, 0x20cac8, 0x60, 0x2d0, 0x2d4, true};
+    return a;
+}
 
 // The in-process render system hands the client a readable handle of 0 for the renderer's event (there is no
 // kernel event behind it), so the SystemEvent the game waits on is ours: an InterProcessEventType keeps its
@@ -201,7 +216,7 @@ uint64_t sdk_base() {
 // The AudioRendererImpl behind an AudioRendererHandle: an sf object whose vtable pointer is that one, within two
 // pointer hops of the handle.
 uint64_t find_renderer(uint64_t handle) {
-    uint64_t vptr = sdk_base() + kRendererVtable + 0x10;
+    uint64_t vptr = sdk_base() + sdk_audio().vtable + 0x10;
     auto valid = [](uint64_t p) { return p >= kModuleBase && p < kKernelBase + kKernelSize && (p & 7) == 0; };
     for (uint64_t a = 0; a < 0x40; a += 8) {
         uint64_t p = ld<uint64_t>(handle + a);
@@ -337,7 +352,7 @@ void CommandListProcessorProcess(CPU& c) {
     static uint64_t real = find_symbol("_ZN2nn5audio3dsp20CommandListProcessor7ProcessEv");
     uint64_t proc = c.x[0];
     call(c, real);
-    capture_device_sink(proc);
+    if (sdk_audio().capture) capture_device_sink(proc);
 }
 
 void write_wav(const char* path, const std::vector<int16_t>& pcm) {
@@ -418,7 +433,7 @@ void audio_render_thread(CPU& c) {
             std::memcpy(saved, c.x, sizeof saved);
             c.x[0] = impl;
             std::lock_guard lk(g_render_system);
-            call(c, sdk_base() + kExecuteRendering);
+            call(c, sdk_base() + sdk_audio().execute);
             last_rc = c.x[0];
             std::memcpy(c.x, saved, sizeof saved);
             std::lock_guard pk(g_pace_lock);  // counted under the render lock (AudioRenderSystemUpdate)
@@ -476,10 +491,12 @@ void OpenAudioRenderer(CPU& c) {
     // opens the renderer in the automatic mode, where the ADSP renders on its own. Our 5 ms thread is that ADSP, so
     // the renderer is switched to manual/CPU; otherwise every call failed with 0x40299 and nothing was ever rendered
     // (streamed music never advanced, and the opening cutscene waited for it forever).
-    uint64_t system = impl + 0x60;
-    log("audio: execution mode %u, rendering device %u -> 1, 1", ld<uint32_t>(system + 0x2d0), ld<uint32_t>(system + 0x2d4));
-    st<uint32_t>(system + 0x2d0, 1);
-    st<uint32_t>(system + 0x2d4, 1);
+    const SdkAudio& sa = sdk_audio();
+    uint64_t system = impl + sa.system_offset;
+    log("audio: execution mode %u, rendering device %u -> 1, 1", ld<uint32_t>(system + sa.mode_offset),
+        ld<uint32_t>(system + sa.device_offset));
+    st<uint32_t>(system + sa.mode_offset, 1);
+    st<uint32_t>(system + sa.device_offset, 1);
     {
         std::lock_guard lk(g_renderers_lock);
         g_renderers.push_back(impl);

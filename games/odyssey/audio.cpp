@@ -1,9 +1,5 @@
-// Odyssey's sound is not brought up yet (docs/nvn/ODYSSEY.md): the runtime's in-process AudioRenderer is tied to the
-// SDK 16 addresses of Wonder, and Odyssey's older SDK has them elsewhere (ExecuteAudioRendererRendering at sdk+188a00,
-// the renderer's vtable at sdk+8e3238, other offsets inside). Meanwhile its audio library's start-up loops until
-// nn::audio::GetMemoryPoolState says the pool is attached, which only a running renderer does, and that held the game's
-// main thread there. The answer is "attached" (1 in this SDK: HardwareManager::AttachMemoryPool leaves its loop on
-// `cmp w0, #1`), so the game goes on, silent.
+// Odyssey's audio device answers (docs/nvn/ODYSSEY.md). The AudioRenderer itself is the runtime's (hle_audio.cpp),
+// with this SDK's addresses; what is left here are the device functions Wonder's SDK names differently.
 #include <cstring>
 #include <memory>
 
@@ -14,7 +10,6 @@
 namespace nx {
 
 namespace {
-void get_memory_pool_state(CPU& c) { c.x[0] = 1; }
 }  // namespace
 
 // The audio device notifications of this SDK (Wonder's names are AcquireAudioDeviceNotificationForOutput): an event
@@ -50,7 +45,6 @@ void active_device_name(CPU& c) {  // (AudioDeviceName*)
     c.x[0] = 0;
 }
 
-NX_HLE("_ZN2nn5audio18GetMemoryPoolStateEPKNS0_14MemoryPoolTypeE", get_memory_pool_state);
 NX_HLE("_ZN2nn5audio36AcquireAudioDeviceSwitchNotificationEPNS_2os11SystemEventE", acquire_notification);
 NX_HLE("_ZN2nn5audio19ListAudioDeviceNameEPNS0_15AudioDeviceNameEi", list_device_names);
 NX_HLE("_ZN2nn5audio24GetActiveAudioDeviceNameEPNS0_15AudioDeviceNameE", active_device_name);
