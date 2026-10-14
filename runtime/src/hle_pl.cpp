@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include <nx/game.h>
 #include <nx/runtime.h>
 
 #include "platform.h"
@@ -70,11 +71,18 @@ const Font& font(uint32_t type) {
         }
     }
     if (ttf.empty()) log("pl: no font for shared font %u (put one in %s)", type, root.c_str());
-    f.size = ttf.size() + 8;
-    f.addr = kernel_alloc(f.size);
-    st<uint32_t>(f.addr, 0x18029A7F);  // plain magic: "already decoded"
-    st<uint32_t>(f.addr + 4, uint32_t(ttf.size()));
-    if (!ttf.empty()) std::memcpy(reinterpret_cast<void*>(f.addr + 8), ttf.data(), ttf.size());
+    // Wonder (SDK 16) hands the address to ScalableFontEngineHelper::Decode, which skips an 8-byte header when the
+    // data is already decoded. Odyssey (an older SDK) never calls Decode: nn::pl itself returns the TrueType data,
+    // and the engine's LoadFont gets the address as it is.
+    static const bool header = std::string(game::kInfo.id) == "wonder";
+    const uint32_t skip = header ? 8 : 0;
+    f.size = ttf.size() + skip;
+    f.addr = kernel_alloc(f.size ? f.size : 8);
+    if (header) {
+        st<uint32_t>(f.addr, 0x18029A7F);  // plain magic: "already decoded"
+        st<uint32_t>(f.addr + 4, uint32_t(ttf.size()));
+    }
+    if (!ttf.empty()) std::memcpy(reinterpret_cast<void*>(f.addr + skip), ttf.data(), ttf.size());
     return f;
 }
 
