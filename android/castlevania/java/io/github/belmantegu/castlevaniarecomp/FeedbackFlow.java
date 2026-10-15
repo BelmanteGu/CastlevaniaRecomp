@@ -213,7 +213,7 @@ final class FeedbackFlow {
             DsDialog.show(activity, Lang.s("Share a report?", "Enviar um relatório?"), DsDialog.body(activity, consentText()), new String[]{Lang.s("Agree", "Concordo"), Lang.s("Cancel", "Cancelar")}, 0, new DsDialog.Choice() { // from class: io.github.belmantegu.castlevaniarecomp.FeedbackFlow$$ExternalSyntheticLambda3
                 @Override // io.github.belmantegu.ds.android.DsDialog.Choice
                 public final void picked(int i) {
-                    FeedbackFlow.lambda$start$1(Settings.this, activity, done, i);
+                    FeedbackFlow.lambda$start$1(settings, activity, done, i);
                 }
             });
         }
@@ -254,15 +254,17 @@ final class FeedbackFlow {
     }
 
     static /* synthetic */ void lambda$prepare$3(final Activity activity, final ProgressDialog progressDialog, final Done done) {
-        final Report report;
-        final String describe;
+        Report report0;
+        String describe0;
         try {
-            describe = null;
-            report = build(activity);
+            describe0 = null;
+            report0 = build(activity);
         } catch (IOException | RuntimeException e) {
-            report = null;
-            describe = describe(e);
+            report0 = null;
+            describe0 = describe(e);
         }
+        final Report report = report0;
+        final String describe = describe0;
         activity.runOnUiThread(new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.FeedbackFlow$$ExternalSyntheticLambda6
             @Override // java.lang.Runnable
             public final void run() {
@@ -436,8 +438,8 @@ final class FeedbackFlow {
     }
 
     static /* synthetic */ void lambda$send$8(Activity activity, Report report, String str, final ProgressDialog progressDialog, final Done done) {
-        final String str2;
-        final boolean z;
+        boolean z0;
+        String str20;
         try {
             FeedbackClient.Sent send = FeedbackClient.send(FeedbackClient.https(report.appVersion), FeedbackClient.REAL_SLEEPER, new LongSupplier() { // from class: io.github.belmantegu.castlevaniarecomp.FeedbackFlow$$ExternalSyntheticLambda8
                 @Override // java.util.function.LongSupplier
@@ -446,12 +448,14 @@ final class FeedbackFlow {
                 }
             }, Feedback.url(), InstallKey.load(new File(activity.getFilesDir(), "logrelay_install_key.txt")), Feedback.publicKey(), ReportPayload.toJson("castlevania", report.appVersion, report.createdS, str, report.meta, report.prepared.log), report.config);
             receipts(activity).add(send.receipt, send.deleteToken, System.currentTimeMillis() / 1000, send.expiresAt);
-            str2 = Lang.s("The server accepted your report. Thank you!\n\nReceipt:\n" + send.receipt + "\n\nKept for 30 days. You can erase it any time in \"Delete my reports\".", "O servidor aceitou o seu relatório. Obrigado!\n\nRecibo:\n" + send.receipt + "\n\nGuardado por 30 dias. Você pode apagá-lo quando quiser em \"Apagar meus envios\".") + (send.duplicate ? Lang.s("\n(It had already arrived: sent once.)", "\n(Já tinha chegado: contado uma vez.)") : "");
-            z = false;
+            str20 = Lang.s("The server accepted your report. Thank you!\n\nReceipt:\n" + send.receipt + "\n\nKept for 30 days. You can erase it any time in \"Delete my reports\".", "O servidor aceitou o seu relatório. Obrigado!\n\nRecibo:\n" + send.receipt + "\n\nGuardado por 30 dias. Você pode apagá-lo quando quiser em \"Apagar meus envios\".") + (send.duplicate ? Lang.s("\n(It had already arrived: sent once.)", "\n(Já tinha chegado: contado uma vez.)") : "");
+            z0 = false;
         } catch (IOException | RuntimeException | GeneralSecurityException e) {
-            str2 = Lang.s("The report was NOT confirmed by the server.\n", "O servidor NÃO confirmou o relatório.\n") + describe(e);
-            z = true;
+            str20 = Lang.s("The report was NOT confirmed by the server.\n", "O servidor NÃO confirmou o relatório.\n") + describe(e);
+            z0 = true;
         }
+        final String str2 = str20;
+        final boolean z = z0;
         activity.runOnUiThread(new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.FeedbackFlow$$ExternalSyntheticLambda9
             @Override // java.lang.Runnable
             public final void run() {
@@ -485,7 +489,7 @@ final class FeedbackFlow {
                 new Thread(new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.FeedbackFlow$$ExternalSyntheticLambda2
                     @Override // java.lang.Runnable
                     public final void run() {
-                        FeedbackFlow.lambda$deleteMine$10(r1, r2);
+                        FeedbackFlow.lambda$deleteMine$10(activity, done);
                     }
                 }, "report-delete").start();
             }
@@ -493,19 +497,21 @@ final class FeedbackFlow {
     }
 
     static /* synthetic */ void lambda$deleteMine$10(Activity activity, final Done done) {
-        final String str;
-        final boolean z;
+        String str0;
+        boolean z0;
         try {
-            str = deleteAll(activity);
-            z = false;
+            str0 = deleteAll(activity);
+            z0 = false;
         } catch (IOException | RuntimeException e) {
-            str = Lang.s("Not deleted: ", "Não apagado: ") + describe(e);
-            z = true;
+            str0 = Lang.s("Not deleted: ", "Não apagado: ") + describe(e);
+            z0 = true;
         }
+        final String str = str0;
+        final boolean z = z0;
         activity.runOnUiThread(new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.FeedbackFlow$$ExternalSyntheticLambda7
             @Override // java.lang.Runnable
             public final void run() {
-                FeedbackFlow.Done.this.done(str, z);
+                done.done(str, z);
             }
         });
     }

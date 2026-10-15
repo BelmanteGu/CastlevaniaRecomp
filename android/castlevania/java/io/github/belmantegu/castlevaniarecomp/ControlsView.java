@@ -239,13 +239,13 @@ final class ControlsView extends View implements Choreographer.FrameCallback {
         int height = getHeight();
         if (this.drawArt && this.layout.visible) {
             ControlLayout.Item byId = this.layout.byId("STICK");
-            Object[] objArr = fArr2[1] != 0.0f;
+            boolean objArr = fArr2[1] != 0.0f;
             float radius = this.layout.radius(byId);
             float f = 0.44117647f * radius;
             float f2 = width;
-            float f3 = (objArr != false ? fArr2[2] : byId.x) * f2;
+            float f3 = (objArr ? fArr2[2] : byId.x) * f2;
             float f4 = height;
-            float f5 = (objArr != false ? fArr2[3] : byId.y) * f4;
+            float f5 = (objArr ? fArr2[3] : byId.y) * f4;
             this.paint.setAlpha(Math.round(this.layout.alpha(byId) * 255.0f));
             this.paintOn.setAlpha(Math.round(this.layout.alpha(byId) * 255.0f));
             Bitmap bitmap2 = this.stickBase;
@@ -257,7 +257,7 @@ final class ControlsView extends View implements Choreographer.FrameCallback {
             float f6 = fArr3 != null ? fArr3[2] : radius * 2.0f * f4;
             float[] fArr4 = this.stickKnobBox;
             float travel = ArtGeometry.travel(f6, fArr4 != null ? fArr4[2] : f * 2.0f * f4);
-            if (objArr == true) {
+            if (objArr) {
                 fArr = ArtGeometry.knob(f3, f5, fArr2[4] * f2, fArr2[5] * f4, max, travel);
                 z = true;
             } else {
@@ -266,7 +266,7 @@ final class ControlsView extends View implements Choreographer.FrameCallback {
             }
             Bitmap bitmap3 = this.stickKnob;
             if (bitmap3 != null) {
-                drawCentered(canvas, bitmap3, this.stickKnobBox, fArr[0], fArr[z ? 1 : 0], objArr != false ? this.paintOn : this.paint);
+                drawCentered(canvas, bitmap3, this.stickKnobBox, fArr[0], fArr[z ? 1 : 0], objArr ? this.paintOn : this.paint);
             }
         } else {
             z = true;

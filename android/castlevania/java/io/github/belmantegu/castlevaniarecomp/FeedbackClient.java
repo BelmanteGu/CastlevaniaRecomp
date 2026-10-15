@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 final class FeedbackClient {
     static final Sleeper REAL_SLEEPER = new Sleeper() { // from class: io.github.belmantegu.castlevaniarecomp.FeedbackClient$$ExternalSyntheticLambda0
         @Override // io.github.belmantegu.castlevaniarecomp.FeedbackClient.Sleeper
-        public final void sleep(long j) {
+        public final void sleep(long j) throws InterruptedException {
             Thread.sleep(j);
         }
     };
@@ -219,25 +219,19 @@ final class FeedbackClient {
     }
 
     private static Response retry(Transport transport, Sleeper sleeper, String str, String str2, Map<String, String> map, byte[] bArr, int[] iArr) throws Failure {
-        Map<String, String> linkedHashMap;
-        Response response;
-        int i = 1;
         Failure failure = null;
-        while (i <= 4) {
+        for (int i = 1; i <= 4; i++) {
             iArr[0] = i;
-            if (map == null) {
-                try {
-                    linkedHashMap = new LinkedHashMap<>();
-                } catch (IOException e) {
-                    e = e;
-                    response = new Response(0, "");
-                }
-            } else {
-                linkedHashMap = map;
+            Map<String, String> headers = map == null ? new LinkedHashMap<>() : map;
+            Response response;
+            IOException e = null;
+            try {
+                response = transport.call(str, str2, headers, bArr);
+            } catch (IOException ex) {
+                e = ex;
+                response = new Response(0, "");
             }
-            response = transport.call(str, str2, linkedHashMap, bArr);
-            e = null;
-            if (response.status / 100 == 2) {
+            if (e == null && response.status / 100 == 2) {
                 return response;
             }
             ErrorModel parse = ErrorModel.parse(response.status, response.body);
@@ -246,8 +240,8 @@ final class FeedbackClient {
                 long backoffMs = parse.retryAfterS >= 0 ? parse.retryAfterS * 1000 : Feedback.backoffMs(i);
                 if (backoffMs <= 30000) {
                     pause(sleeper, backoffMs);
-                    i++;
                     failure = at;
+                    continue;
                 }
             }
             throw at;
@@ -303,13 +297,13 @@ final class FeedbackClient {
     static Transport https(final String str) {
         return new Transport() { // from class: io.github.belmantegu.castlevaniarecomp.FeedbackClient$$ExternalSyntheticLambda1
             @Override // io.github.belmantegu.castlevaniarecomp.FeedbackClient.Transport
-            public final FeedbackClient.Response call(String str2, String str3, Map map, byte[] bArr) {
+            public final FeedbackClient.Response call(String str2, String str3, Map<String, String> map, byte[] bArr) throws IOException {
                 return FeedbackClient.lambda$https$0(str, str2, str3, map, bArr);
             }
         };
     }
 
-    static /* synthetic */ Response lambda$https$0(String str, String str2, String str3, Map map, byte[] bArr) throws IOException {
+    static /* synthetic */ Response lambda$https$0(String str, String str2, String str3, Map<String, String> map, byte[] bArr) throws IOException {
         if (!str3.startsWith("https://")) {
             throw new IOException("https only");
         }
@@ -321,8 +315,8 @@ final class FeedbackClient {
             httpURLConnection.setRequestMethod(str2);
             httpURLConnection.setRequestProperty("User-Agent", "CastlevaniaRecomp/" + str + " (Android)");
             httpURLConnection.setRequestProperty("Accept", "application/json");
-            for (Map.Entry entry : map.entrySet()) {
-                httpURLConnection.setRequestProperty((String) entry.getKey(), (String) entry.getValue());
+            for (Map.Entry<String, String> entry : map.entrySet()) {
+                httpURLConnection.setRequestProperty(entry.getKey(), entry.getValue());
             }
             if (bArr != null) {
                 httpURLConnection.setDoOutput(true);

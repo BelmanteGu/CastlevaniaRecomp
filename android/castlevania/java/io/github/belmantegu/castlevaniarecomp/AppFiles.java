@@ -36,8 +36,12 @@ final class AppFiles {
         return new File(dataDir(context), "extract/romfs/Data").isDirectory();
     }
 
+    static boolean hasShaders(Context context) {
+        return new File(dataDir(context), "spirv/results.tsv").isFile();
+    }
+
     static boolean ready(Context context) {
-        return hasAnalysis(context) && hasRomfs(context);
+        return hasAnalysis(context) && hasRomfs(context) && hasShaders(context);
     }
 
     static void tally(File file, long[] jArr) {
@@ -134,7 +138,7 @@ final class AppFiles {
 
     static String legacyPrefs(Context context, String str) {
         StringBuilder sb = new StringBuilder();
-        for (Map.Entry entry : new TreeMap(context.getSharedPreferences(str, 0).getAll()).entrySet()) {
+        for (Map.Entry<String, ?> entry : new TreeMap<String, Object>(context.getSharedPreferences(str, 0).getAll()).entrySet()) {
             if (!"consent".equals(entry.getKey())) {
                 sb.append((String) entry.getKey());
                 sb.append('=');

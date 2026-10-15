@@ -64,7 +64,7 @@ public final class ZipStore implements Closeable {
     }
 
     private void readDirectory() throws IOException {
-        short s;
+        int s;
         int i;
         long j;
         int i2;
@@ -194,7 +194,8 @@ public final class ZipStore implements Closeable {
         if (entry.size != entry.storedSize) {
             throw new IOException("Tamanhos inconsistentes: " + entry.name);
         }
-        if (readAt(entry.localOffset, 30).getInt(0) != SIG_LOCAL) {
+        ByteBuffer r0 = readAt(entry.localOffset, 30);
+        if (r0.getInt(0) != SIG_LOCAL) {
             throw new IOException("Cabecalho local invalido: " + entry.name);
         }
         long j = entry.localOffset + 30 + (r0.getShort(26) & 65535) + (r0.getShort(28) & 65535);

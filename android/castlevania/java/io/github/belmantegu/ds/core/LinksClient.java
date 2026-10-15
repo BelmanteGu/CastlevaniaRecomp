@@ -133,8 +133,6 @@ public final class LinksClient {
     }
 
     public Snapshot refresh() {
-        char c;
-        Response response;
         try {
             long nowSeconds = this.clock.nowSeconds();
             Snapshot cached = cached();
@@ -156,7 +154,6 @@ public final class LinksClient {
                 this.store.put(K_FETCH, Long.toString(nowSeconds));
                 return cached;
             }
-            char c2 = 200;
             if (response2.status == 200 && response2.body != null) {
                 String strictUtf8 = strictUtf8(response2.body);
                 LinksConfig parse = LinksConfig.parse(strictUtf8, this.publicKeys, this.app, nowSeconds, lastVersion());
@@ -166,26 +163,16 @@ public final class LinksClient {
                         hashSet.add(linkSpec2.image.sha256);
                         if (this.store.getBlob(linkSpec2.image.sha256) == null) {
                             try {
-                                try {
-                                    response = this.transport.get(this.imageBase + linkSpec2.image.path, null, 262144);
-                                } catch (LinksException | IOException unused) {
+                                Response response = this.transport.get(this.imageBase + linkSpec2.image.path, null, 262144);
+                                if (response != null && response.status == 200) {
+                                    ImageVerifier.verify(response.body, linkSpec2.image);
+                                    this.store.putBlob(linkSpec2.image.sha256, response.body);
                                 }
-                            } catch (LinksException | IOException unused2) {
-                                c = c2;
-                            }
-                            if (response != null) {
-                                c = 200;
-                                if (response.status == 200) {
-                                    try {
-                                        ImageVerifier.verify(response.body, linkSpec2.image);
-                                        this.store.putBlob(linkSpec2.image.sha256, response.body);
-                                    } catch (LinksException | IOException unused3) {
-                                    }
+                            } catch (Exception e) {
+                                if (e instanceof RuntimeException) {
+                                    throw (RuntimeException) e;
                                 }
-                                c2 = c;
                             }
-                            c = 200;
-                            c2 = c;
                         }
                     }
                 }

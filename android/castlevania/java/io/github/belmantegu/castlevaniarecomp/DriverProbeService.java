@@ -57,7 +57,7 @@ public class DriverProbeService extends Service {
                 Thread thread = new Thread(new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.DriverProbeService$1$$ExternalSyntheticLambda0
                     @Override // java.lang.Runnable
                     public final void run() {
-                        DriverProbeService.AnonymousClass1.lambda$handleMessage$0();
+                        DriverProbeService.watchdog();
                     }
                 });
                 thread.setDaemon(true);
@@ -77,12 +77,20 @@ public class DriverProbeService extends Service {
             }
         }
 
-        static /* synthetic */ void lambda$handleMessage$0() {
+        void unused_watchdog() {
             try {
                 Thread.sleep(DriverProbeService.WATCHDOG_MS);
                 System.exit(3);
             } catch (InterruptedException unused) {
             }
+        }
+    }
+
+    static void watchdog() {
+        try {
+            Thread.sleep(WATCHDOG_MS);
+            System.exit(3);
+        } catch (InterruptedException unused) {
         }
     }
 

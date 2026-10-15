@@ -35,12 +35,11 @@ public final class DsToast {
         dsNotice.animate().alpha(1.0f).setDuration(150L).withEndAction(new Runnable() { // from class: io.github.belmantegu.ds.android.DsToast$$ExternalSyntheticLambda0
             @Override // java.lang.Runnable
             public final void run() {
-                DsNotice dsNotice2 = DsNotice.this;
-                int i2 = i;
-                dsNotice2.animate().alpha(0.0f).setStartDelay(r4 == 3 ? 3200L : 1800L).setDuration(300L).withEndAction(new Runnable() { // from class: io.github.belmantegu.ds.android.DsToast$$ExternalSyntheticLambda1
+                final DsNotice dsNotice2 = dsNotice;
+                dsNotice2.animate().alpha(0.0f).setStartDelay(i == 3 ? 3200L : 1800L).setDuration(300L).withEndAction(new Runnable() { // from class: io.github.belmantegu.ds.android.DsToast$$ExternalSyntheticLambda1
                     @Override // java.lang.Runnable
                     public final void run() {
-                        r1.removeView(dsNotice2);
+                        viewGroup.removeView(dsNotice2);
                     }
                 }).start();
             }

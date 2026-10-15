@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Castlevania launcher APK (android/castlevania, tools/build_castlevania_apk.sh). The Java code lives in package
+     io.github.belmantegu.castlevaniarecomp; the build renames the application id (the full game:
+     io.github.belmantegu.castlevaniarecomp.full, so it installs next to the demo build). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.belmantegu.castlevaniarecomp"
+    android:versionCode="6"
+    android:versionName="0.6.0">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-feature android:name="android.hardware.vulkan.version" android:required="true" android:version="0x403000"/>
+    <uses-feature android:name="android.hardware.gamepad" android:required="false"/>
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+    <application
+        android:theme="@style/Fullscreen"
+        android:label="Castlevania Belmont&apos;s Curse (recomp)"
+        android:icon="@mipmap/ic_launcher"
+        android:name="io.github.belmantegu.castlevaniarecomp.CastlevaniaApp"
+        android:hasCode="true"
+        android:debuggable="true"
+        android:largeHeap="true"
+        android:isGame="true"
+        android:extractNativeLibs="true"
+        android:appCategory="game">
+        <activity
+            android:name="io.github.belmantegu.castlevaniarecomp.LauncherActivity"
+            android:exported="true"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="density|smallestScreenSize|screenSize|uiMode|screenLayout|orientation|navigation|keyboardHidden|keyboard"
+            android:resizeableActivity="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity
+            android:name="io.github.belmantegu.castlevaniarecomp.GameActivity"
+            android:exported="false"
+            android:process=":game"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="density|smallestScreenSize|screenSize|uiMode|screenLayout|orientation|navigation|keyboardHidden|keyboard"
+            android:resizeableActivity="false">
+            <meta-data android:name="android.app.lib_name" android:value="castlevania"/>
+        </activity>
+        <activity
+            android:name="io.github.belmantegu.castlevaniarecomp.MenuActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="density|smallestScreenSize|screenSize|uiMode|screenLayout|orientation|navigation|keyboardHidden|keyboard"
+            android:resizeableActivity="false"/>
+        <activity
+            android:name="io.github.belmantegu.castlevaniarecomp.OptionsActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="density|smallestScreenSize|screenSize|uiMode|screenLayout|orientation|navigation|keyboardHidden|keyboard"/>
+        <activity
+            android:name="io.github.belmantegu.castlevaniarecomp.LayoutEditorActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="density|smallestScreenSize|screenSize|uiMode|screenLayout|orientation|navigation|keyboardHidden|keyboard"/>
+        <service
+            android:name="io.github.belmantegu.castlevaniarecomp.DriverProbeService"
+            android:exported="false"
+            android:process=":gpuprobe"/>
+    </application>
+</manifest>

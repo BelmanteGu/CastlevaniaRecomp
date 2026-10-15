@@ -3,6 +3,10 @@ package io.github.belmantegu.castlevaniarecomp;
 import io.github.belmantegu.castlevaniarecomp.ZipStore;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.util.ArrayList;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -229,12 +233,119 @@ public final class ZipImporter {
         Code decompiled incorrectly, please refer to instructions dump.
         To view partially-correct add '--show-bad-code' argument
     */
-    public static io.github.belmantegu.castlevaniarecomp.ZipImporter.Result run(java.nio.channels.FileChannel r35, java.io.File r36, io.github.belmantegu.castlevaniarecomp.ZipImporter.Listener r37, java.util.concurrent.atomic.AtomicBoolean r38) throws java.io.IOException {
-        /*
-            Method dump skipped, instructions count: 1526
-            To view this dump add '--comments-level debug' option
-        */
-        throw new UnsupportedOperationException("Method not decompiled: io.github.belmantegu.castlevaniarecomp.ZipImporter.run(java.nio.channels.FileChannel, java.io.File, io.github.belmantegu.castlevaniarecomp.ZipImporter$Listener, java.util.concurrent.atomic.AtomicBoolean):io.github.belmantegu.castlevaniarecomp.ZipImporter$Result");
+    // Rewritten (the original did not decompile): every STORED entry under the pack's top folder goes to dir/<rel>,
+    // written to <rel>.part and renamed after its CRC matches; a file already there with the size and CRC the zip
+    // lists is kept (resume). The pack's index json, when present, is copied last.
+    public static Result run(FileChannel fileChannel, File dir, Listener listener, AtomicBoolean cancel) throws IOException {
+        ZipStore zip = new ZipStore(fileChannel);
+        List<ZipStore.Entry> entries = zip.entries();
+        if (entries.isEmpty()) {
+            throw new IOException("O ZIP esta vazio");
+        }
+        String top = commonTop(entries);
+        ArrayList<Item> items = new ArrayList<>();
+        Item index = null;
+        long total = 0;
+        boolean hasMain = false;
+        for (ZipStore.Entry e : entries) {
+            String rel;
+            if (e.isDirectory() || (rel = safeRel(e.name, top)) == null) {
+                continue;
+            }
+            Item it = new Item();
+            it.e = e;
+            it.rel = rel;
+            if (rel.equals(INDEX)) {
+                index = it;
+            } else {
+                items.add(it);
+                total += e.size;
+            }
+            hasMain |= rel.equals("analysis/main.bin");
+        }
+        if (index != null) {
+            items.add(index);
+        }
+        if (!hasMain) {
+            throw new IOException("O ZIP nao parece ser os dados do jogo (falta analysis/main.bin)");
+        }
+        if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) {
+            throw new IOException("Nao foi possivel criar a pasta " + dir);
+        }
+        String root = dir.getCanonicalPath() + File.separator;
+        byte[] buf = new byte[BLOCK];
+        ByteBuffer bb = ByteBuffer.wrap(buf);
+        Result result = new Result();
+        long done = 0;
+        for (int i = 0; i < items.size(); i++) {
+            Item it = items.get(i);
+            ZipStore.Entry e = it.e;
+            File out = new File(dir, it.rel);
+            if (!out.getCanonicalPath().startsWith(root)) {
+                throw new IOException("Caminho invalido no ZIP: " + it.rel);
+            }
+            if (cancel != null && cancel.get()) {
+                throw new CancelledException();
+            }
+            if (listener != null) {
+                listener.onProgress(done, total, i, items.size(), it.rel);
+            }
+            result.files++;
+            result.bytes += e.size;
+            if (out.isFile() && out.length() == e.size && crcOfFile(out, buf, cancel) == e.crc) {
+                result.skipped++;
+                done += e.size;
+                continue;
+            }
+            File parent = out.getParentFile();
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs() && !parent.isDirectory()) {
+                throw new IOException("Nao foi possivel criar a pasta " + parent);
+            }
+            File part = new File(out.getPath() + ".part");
+            long start = zip.dataStart(e);
+            CRC32 crc = new CRC32();
+            try (FileOutputStream fos = new FileOutputStream(part)) {
+                long pos = 0;
+                while (true) {
+                    bb.clear();
+                    int n = zip.read(start, e, pos, bb);
+                    if (n < 0) {
+                        break;
+                    }
+                    if (cancel != null && cancel.get()) {
+                        throw new CancelledException();
+                    }
+                    fos.write(buf, 0, n);
+                    crc.update(buf, 0, n);
+                    pos += n;
+                    done += n;
+                    if (listener != null) {
+                        listener.onProgress(done, total, i, items.size(), it.rel);
+                    }
+                }
+                fos.getFD().sync();
+            } catch (IOException ex) {
+                part.delete();
+                throw ex;
+            }
+            if (crc.getValue() != e.crc || part.length() != e.size) {
+                part.delete();
+                throw new IOException("CRC errado ao extrair " + it.rel + ": o ZIP esta corrompido");
+            }
+            if (out.exists() && !out.delete()) {
+                part.delete();
+                throw new IOException("Nao foi possivel substituir " + it.rel);
+            }
+            if (!part.renameTo(out)) {
+                throw new IOException("Nao foi possivel gravar " + it.rel);
+            }
+            result.copied++;
+            result.bytesCopied += e.size;
+        }
+        if (listener != null) {
+            listener.onProgress(total, total, items.size(), items.size(), "");
+        }
+        return result;
     }
 
     public static int cleanParts(File file) {

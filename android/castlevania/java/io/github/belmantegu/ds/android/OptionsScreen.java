@@ -82,7 +82,7 @@ public final class OptionsScreen extends FrameLayout {
         iconButton.setOnClickListener(new View.OnClickListener() { // from class: io.github.belmantegu.ds.android.OptionsScreen$$ExternalSyntheticLambda1
             @Override // android.view.View.OnClickListener
             public final void onClick(View view) {
-                OptionsScreen.Host.this.onClosed();
+                host.onClosed();
             }
         });
         linearLayout3.addView(iconButton, new LinearLayout.LayoutParams(-2, -2));
@@ -219,112 +219,53 @@ public final class OptionsScreen extends FrameLayout {
         Code decompiled incorrectly, please refer to instructions dump.
         To view partially-correct add '--show-bad-code' argument
     */
-    public boolean onKey(int r4, boolean r5) {
-        /*
-            r3 = this;
-            r0 = 4
-            r1 = 0
-            r2 = 1
-            if (r4 == r0) goto L49
-            r0 = 66
-            if (r4 == r0) goto L43
-            r0 = 111(0x6f, float:1.56E-43)
-            if (r4 == r0) goto L49
-            r0 = 61
-            if (r4 == r0) goto L40
-            r0 = 62
-            if (r4 == r0) goto L43
-            r0 = 92
-            if (r4 == r0) goto L3d
-            r0 = 93
-            if (r4 == r0) goto L40
-            r0 = 96
-            if (r4 == r0) goto L43
-            r0 = 97
-            if (r4 == r0) goto L49
-            r0 = 102(0x66, float:1.43E-43)
-            if (r4 == r0) goto L3d
-            r0 = 103(0x67, float:1.44E-43)
-            if (r4 == r0) goto L40
-            switch(r4) {
-                case 19: goto L3a;
-                case 20: goto L37;
-                case 21: goto L34;
-                case 22: goto L31;
-                case 23: goto L43;
-                default: goto L30;
+    public boolean onKey(int i, boolean z) {
+        OptionsPresenter.Nav nav;
+        switch (i) {
+            case 19: nav = OptionsPresenter.Nav.UP; break;
+            case 20: nav = OptionsPresenter.Nav.DOWN; break;
+            case 21: nav = OptionsPresenter.Nav.LEFT; break;
+            case 22: nav = OptionsPresenter.Nav.RIGHT; break;
+            case 92:
+            case 102: nav = OptionsPresenter.Nav.PREV_TAB; break;
+            case 61:
+            case 93:
+            case 103: nav = OptionsPresenter.Nav.NEXT_TAB; break;
+            case 23:
+            case 62:
+            case 66:
+            case 96:
+                if (z) {
+                    return true;
+                }
+                nav = OptionsPresenter.Nav.SELECT;
+                break;
+            case 4:
+            case 97:
+            case 111:
+                if (z) {
+                    return true;
+                }
+                nav = OptionsPresenter.Nav.BACK;
+                break;
+            default:
+                return false;
+        }
+        if (this.backFocused) {
+            if (nav == OptionsPresenter.Nav.SELECT || nav == OptionsPresenter.Nav.BACK) {
+                this.host.onClosed();
+                return true;
             }
-        L30:
-            return r1
-        L31:
-            io.github.belmantegu.ds.core.OptionsPresenter$Nav r4 = io.github.belmantegu.ds.core.OptionsPresenter.Nav.RIGHT
-            goto L4e
-        L34:
-            io.github.belmantegu.ds.core.OptionsPresenter$Nav r4 = io.github.belmantegu.ds.core.OptionsPresenter.Nav.LEFT
-            goto L4e
-        L37:
-            io.github.belmantegu.ds.core.OptionsPresenter$Nav r4 = io.github.belmantegu.ds.core.OptionsPresenter.Nav.DOWN
-            goto L4e
-        L3a:
-            io.github.belmantegu.ds.core.OptionsPresenter$Nav r4 = io.github.belmantegu.ds.core.OptionsPresenter.Nav.UP
-            goto L4e
-        L3d:
-            io.github.belmantegu.ds.core.OptionsPresenter$Nav r4 = io.github.belmantegu.ds.core.OptionsPresenter.Nav.PREV_TAB
-            goto L4e
-        L40:
-            io.github.belmantegu.ds.core.OptionsPresenter$Nav r4 = io.github.belmantegu.ds.core.OptionsPresenter.Nav.NEXT_TAB
-            goto L4e
-        L43:
-            if (r5 == 0) goto L46
-            return r2
-        L46:
-            io.github.belmantegu.ds.core.OptionsPresenter$Nav r4 = io.github.belmantegu.ds.core.OptionsPresenter.Nav.SELECT
-            goto L4e
-        L49:
-            if (r5 == 0) goto L4c
-            return r2
-        L4c:
-            io.github.belmantegu.ds.core.OptionsPresenter$Nav r4 = io.github.belmantegu.ds.core.OptionsPresenter.Nav.BACK
-        L4e:
-            boolean r5 = r3.backFocused
-            if (r5 == 0) goto L71
-            io.github.belmantegu.ds.core.OptionsPresenter$Nav r5 = io.github.belmantegu.ds.core.OptionsPresenter.Nav.SELECT
-            if (r4 == r5) goto L6b
-            io.github.belmantegu.ds.core.OptionsPresenter$Nav r5 = io.github.belmantegu.ds.core.OptionsPresenter.Nav.BACK
-            if (r4 != r5) goto L5b
-            goto L6b
-        L5b:
-            r3.setBackFocused(r1)
-            io.github.belmantegu.ds.core.OptionsPresenter$Nav r5 = io.github.belmantegu.ds.core.OptionsPresenter.Nav.DOWN
-            if (r4 == r5) goto L6a
-            io.github.belmantegu.ds.core.OptionsPresenter$Nav r5 = io.github.belmantegu.ds.core.OptionsPresenter.Nav.LEFT
-            if (r4 == r5) goto L6a
-            io.github.belmantegu.ds.core.OptionsPresenter$Nav r5 = io.github.belmantegu.ds.core.OptionsPresenter.Nav.RIGHT
-            if (r4 != r5) goto L89
-        L6a:
-            return r2
-        L6b:
-            io.github.belmantegu.ds.android.OptionsScreen$Host r3 = r3.host
-            r3.onClosed()
-            return r2
-        L71:
-            io.github.belmantegu.ds.core.OptionsPresenter$Nav r5 = io.github.belmantegu.ds.core.OptionsPresenter.Nav.UP
-            if (r4 != r5) goto L89
-            io.github.belmantegu.ds.core.OptionsPresenter r5 = r3.model
-            boolean r5 = r5.focusOnRows()
-            if (r5 != 0) goto L89
-            io.github.belmantegu.ds.core.OptionsPresenter r5 = r3.model
-            int r5 = r5.tabIndex()
-            if (r5 != 0) goto L89
-            r3.setBackFocused(r2)
-            return r2
-        L89:
-            io.github.belmantegu.ds.core.OptionsPresenter r5 = r3.model
-            io.github.belmantegu.ds.core.OptionsPresenter$Outcome r4 = r5.nav(r4)
-            r3.handle(r4)
-            return r2
-        */
-        throw new UnsupportedOperationException("Method not decompiled: io.github.belmantegu.ds.android.OptionsScreen.onKey(int, boolean):boolean");
+            setBackFocused(false);
+            if (nav == OptionsPresenter.Nav.DOWN || nav == OptionsPresenter.Nav.LEFT || nav == OptionsPresenter.Nav.RIGHT) {
+                return true;
+            }
+        } else if (nav == OptionsPresenter.Nav.UP && !this.model.focusOnRows() && this.model.tabIndex() == 0) {
+            setBackFocused(true);
+            return true;
+        }
+        handle(this.model.nav(nav));
+        return true;
     }
 
     /* JADX INFO: Access modifiers changed from: private */

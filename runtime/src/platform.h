@@ -82,6 +82,8 @@ void gpu_turbo();  // NX_GPU_TURBO=1: the Adreno GPU at its highest clock (perf_
 // role 0: the thread that replays and presents (frame_presented ticks it); 1: the game's main thread.
 void frame_thread_tick(int role);
 void frame_presented();  // after each present to the display
+// The last present intervals in ms (oldest first, up to max) and the count of presents so far.
+size_t frame_history(float* out, size_t max, uint64_t& count);
 // Write watches (write_watch.cpp; page protection, POSIX): add fails when unsupported or full; take re-arms and
 // says whether the range was written since the last take; the crash handler calls fault first (true: handled).
 bool write_watch_add(uint64_t addr, uint64_t size);

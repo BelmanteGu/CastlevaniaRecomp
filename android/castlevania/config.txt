@@ -1,0 +1,11 @@
+# Castlevania: Belmont's Curse (Switch recomp) on Android. NX_* lines become environment variables.
+# Written by the import when the data folder has no config.txt yet; the Options screen edits it.
+# The FIRST occurrence of a key wins: change a line, do not add a second one.
+# Defaults measured on the S23 (docs/castlevania/studies/mobile-performance-1510.md): pipelined submits (2), the game's
+# main thread on the prime core (affinity 3), handheld 720p. Widescreen (display_res auto) is the Android default.
+# Memory guard: unset = 60% of the phone's RAM (NX_MEM_LIMIT_GB=<GB> to change it).
+NX_HANDHELD=1
+NX_PIPELINED=2
+NX_AFFINITY=3
+NX_CASTLEVANIA_BUFFER_TEXTURE=1
+NX_CASTLEVANIA_DEPTH_MODE=1

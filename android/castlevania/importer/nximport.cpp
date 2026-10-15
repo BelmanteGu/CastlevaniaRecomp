@@ -395,16 +395,21 @@ struct Keys {
     }
     bool header_key(uint8_t out[32]) const {
         if (get("header_key", 32, out)) return true;
-        uint8_t mk[16], kek_src[16], hkek_src[16], kek[16], hkek[16], hsrc[32];
+        // header_kek = generate_kek(header_kek_source, master_key_00, aes_kek_generation_source,
+        // aes_key_generation_source); header_key = header_key_source decrypted with it (hactool pki.c)
+        uint8_t mk[16], kek_src[16], key_src[16], hkek_src[16], kek[16], srckek[16], hkek[16], hsrc[32];
         bool ok = get("master_key_00", 16, mk) && get("aes_kek_generation_source", 16, kek_src) &&
-                  get("header_kek_source", 16, hkek_src) && get("header_key_source", 32, hsrc);
+                  get("aes_key_generation_source", 16, key_src) && get("header_kek_source", 16, hkek_src) &&
+                  get("header_key_source", 32, hsrc);
         if (ok) {
             unwrap(mk, kek_src, kek);
-            unwrap(kek, hkek_src, hkek);
+            unwrap(kek, hkek_src, srckek);
+            unwrap(srckek, key_src, hkek);
             unwrap(hkek, hsrc, out);
             unwrap(hkek, hsrc + 16, out + 16);
         }
-        secure_zero(mk, 16), secure_zero(kek, 16), secure_zero(hkek, 16), secure_zero(hsrc, 32);
+        secure_zero(mk, 16), secure_zero(kek, 16), secure_zero(srckek, 16), secure_zero(hkek, 16), secure_zero(hsrc, 32);
+        secure_zero(key_src, 16);
         return ok;
     }
 };
@@ -1142,6 +1147,10 @@ int import_main(Run& run, const std::vector<InputFile>& inputs, std::string& err
         auto it = journal.done.find(rel);
         return it != journal.done.end() && it->second.first == size && file_size(root + "/" + rel) == size;
     };
+
+    if (!patch && base_romfs >= 0 && base->sec[base_romfs].is_sparse())
+        fail("the base game NSP holds only part of the game (the rest comes with its update): add the update NSP "
+             "(v1.1.0) to the folder");
 
     // ---- ExeFS: from the update if there is one ----
     Nca* exe_nca = patch ? patch : base;

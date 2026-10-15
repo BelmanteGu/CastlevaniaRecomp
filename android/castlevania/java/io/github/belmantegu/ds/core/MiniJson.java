@@ -278,97 +278,28 @@ public final class MiniJson {
         Code decompiled incorrectly, please refer to instructions dump.
         To view partially-correct add '--show-bad-code' argument
     */
-    private java.lang.Long number() throws io.github.belmantegu.ds.core.LinksException {
-        /*
-            r7 = this;
-            int r0 = r7.i
-            java.lang.String r1 = r7.s
-            char r1 = r1.charAt(r0)
-            r2 = 1
-            r3 = 45
-            if (r1 != r3) goto L12
-            int r1 = r7.i
-            int r1 = r1 + r2
-            r7.i = r1
-        L12:
-            r1 = 0
-        L13:
-            int r4 = r7.i
-            java.lang.String r5 = r7.s
-            int r5 = r5.length()
-            r6 = 48
-            if (r4 >= r5) goto L3d
-            java.lang.String r4 = r7.s
-            int r5 = r7.i
-            char r4 = r4.charAt(r5)
-            if (r4 < r6) goto L3d
-            java.lang.String r4 = r7.s
-            int r5 = r7.i
-            char r4 = r4.charAt(r5)
-            r5 = 57
-            if (r4 > r5) goto L3d
-            int r4 = r7.i
-            int r4 = r4 + r2
-            r7.i = r4
-            int r1 = r1 + 1
-            goto L13
-        L3d:
-            if (r1 == 0) goto La6
-            r4 = 15
-            if (r1 > r4) goto La6
-            if (r1 <= r2) goto L5f
-            java.lang.String r1 = r7.s
-            char r2 = r1.charAt(r0)
-            if (r2 != r3) goto L50
-            int r2 = r0 + 1
-            goto L51
-        L50:
-            r2 = r0
-        L51:
-            char r1 = r1.charAt(r2)
-            if (r1 == r6) goto L58
-            goto L5f
-        L58:
-            java.lang.String r7 = "leading zero"
-            io.github.belmantegu.ds.core.LinksException r7 = bad(r7)
-            throw r7
-        L5f:
-            int r1 = r7.i
-            java.lang.String r2 = r7.s
-            int r2 = r2.length()
-            if (r1 >= r2) goto L95
-            java.lang.String r1 = r7.s
-            int r2 = r7.i
-            char r1 = r1.charAt(r2)
-            r2 = 46
-            if (r1 == r2) goto L8e
-            java.lang.String r1 = r7.s
-            int r2 = r7.i
-            char r1 = r1.charAt(r2)
-            r2 = 101(0x65, float:1.42E-43)
-            if (r1 == r2) goto L8e
-            java.lang.String r1 = r7.s
-            int r2 = r7.i
-            char r1 = r1.charAt(r2)
-            r2 = 69
-            if (r1 == r2) goto L8e
-            goto L95
-        L8e:
-            java.lang.String r7 = "only integers"
-            io.github.belmantegu.ds.core.LinksException r7 = bad(r7)
-            throw r7
-        L95:
-            java.lang.String r1 = r7.s
-            int r7 = r7.i
-            java.lang.String r7 = r1.substring(r0, r7)
-            long r0 = java.lang.Long.parseLong(r7)
-            java.lang.Long r7 = java.lang.Long.valueOf(r0)
-            return r7
-        La6:
-            java.lang.String r7 = "bad number"
-            io.github.belmantegu.ds.core.LinksException r7 = bad(r7)
-            throw r7
-        */
-        throw new UnsupportedOperationException("Method not decompiled: io.github.belmantegu.ds.core.MiniJson.number():java.lang.Long");
+    private Long number() throws LinksException {
+        int start = this.i;
+        if (this.s.charAt(start) == '-') {
+            this.i++;
+        }
+        int digits = 0;
+        while (this.i < this.s.length() && this.s.charAt(this.i) >= '0' && this.s.charAt(this.i) <= '9') {
+            this.i++;
+            digits++;
+        }
+        if (digits == 0 || digits > 15) {
+            throw bad("bad number");
+        }
+        if (digits > 1 && this.s.charAt(this.s.charAt(start) == '-' ? start + 1 : start) == '0') {
+            throw bad("leading zero");
+        }
+        if (this.i < this.s.length()) {
+            char c = this.s.charAt(this.i);
+            if (c == '.' || c == 'e' || c == 'E') {
+                throw bad("only integers");
+            }
+        }
+        return Long.valueOf(Long.parseLong(this.s.substring(start, this.i)));
     }
 }

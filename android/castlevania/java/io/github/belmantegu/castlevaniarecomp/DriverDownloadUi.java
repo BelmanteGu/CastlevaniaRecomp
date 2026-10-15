@@ -97,21 +97,23 @@ final class DriverDownloadUi {
         new Thread(new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.DriverDownloadUi$$ExternalSyntheticLambda8
             @Override // java.lang.Runnable
             public final void run() {
-                DriverDownloadUi.lambda$loadListing$2(DriverCatalog.Source.this, activity, runnable);
+                DriverDownloadUi.lambda$loadListing$2(source, activity, runnable);
             }
         }, "driver-catalog").start();
     }
 
     static /* synthetic */ void lambda$loadListing$2(final DriverCatalog.Source source, final Activity activity, final Runnable runnable) {
-        final DriverCatalog.Listing listing;
-        final String friendly;
+        DriverCatalog.Listing listing0;
+        String friendly0;
         try {
-            friendly = null;
-            listing = DriverCatalog.list(source, DriverCatalog.https(appVersion(activity)), new DriverCatalog.FileCache(activity.getCacheDir()), System.currentTimeMillis() / 1000);
+            friendly0 = null;
+            listing0 = DriverCatalog.list(source, DriverCatalog.https(appVersion(activity)), new DriverCatalog.FileCache(activity.getCacheDir()), System.currentTimeMillis() / 1000);
         } catch (IOException | RuntimeException e) {
-            listing = null;
-            friendly = friendly(e);
+            listing0 = null;
+            friendly0 = friendly(e);
         }
+        final DriverCatalog.Listing listing = listing0;
+        final String friendly = friendly0;
         activity.runOnUiThread(new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.DriverDownloadUi$$ExternalSyntheticLambda5
             @Override // java.lang.Runnable
             public final void run() {
@@ -225,21 +227,23 @@ final class DriverDownloadUi {
     }
 
     static /* synthetic */ void lambda$download$9(final Activity activity, final DriverCatalog.Item item, final AtomicBoolean atomicBoolean, final TextView textView, final Dialog dialog, final Runnable runnable) {
-        final String friendly;
+        String friendly0;
         File file = new File(activity.getCacheDir(), "driver-download.zip");
         HashMap hashMap = new HashMap();
-        final DriverCatalog.Downloaded downloaded = null;
+        DriverCatalog.Downloaded downloaded0 = null;
         try {
-            friendly = null;
-            downloaded = DriverCatalog.download(item, file, DriverCatalog.https(appVersion(activity)), new DriverCatalog.Progress() { // from class: io.github.belmantegu.castlevaniarecomp.DriverDownloadUi$$ExternalSyntheticLambda9
+            friendly0 = null;
+            downloaded0 = DriverCatalog.download(item, file, DriverCatalog.https(appVersion(activity)), new DriverCatalog.Progress() { // from class: io.github.belmantegu.castlevaniarecomp.DriverDownloadUi$$ExternalSyntheticLambda9
                 @Override // io.github.belmantegu.castlevaniarecomp.DriverCatalog.Progress
-                public final void update(long j, long j2) {
+                public final void update(long j, long j2) throws IOException {
                     DriverDownloadUi.lambda$download$7(atomicBoolean, activity, textView, j, j2);
                 }
             }, approvedHashes(activity, hashMap), hashMap);
         } catch (IOException | RuntimeException e) {
-            friendly = friendly(e);
+            friendly0 = friendly(e);
         }
+        final String friendly = friendly0;
+        final DriverCatalog.Downloaded downloaded = downloaded0;
         activity.runOnUiThread(new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.DriverDownloadUi$$ExternalSyntheticLambda10
             @Override // java.lang.Runnable
             public final void run() {
@@ -308,7 +312,7 @@ final class DriverDownloadUi {
         DsDialog.show(activity, 56.0f, downloaded.trust == DriverCatalog.Trust.UNVERIFIED ? "shieldwarn" : "shieldok", Integer.valueOf(DsNotice.color(kit.theme, downloaded.trust != DriverCatalog.Trust.UNVERIFIED ? 1 : 2)), Lang.s("Install this driver?", "Instalar este driver?"), linearLayout, new String[]{Lang.s("Install", "Instalar"), Lang.s("Discard", "Descartar")}, null, downloaded.trust == DriverCatalog.Trust.UNVERIFIED ? 1 : 0, null, new DsDialog.Choice() { // from class: io.github.belmantegu.castlevaniarecomp.DriverDownloadUi$$ExternalSyntheticLambda1
             @Override // io.github.belmantegu.ds.android.DsDialog.Choice
             public final void picked(int i2) {
-                DriverDownloadUi.lambda$review$11(DriverCatalog.Downloaded.this, activity, item, runnable, i2);
+                DriverDownloadUi.lambda$review$11(downloaded, activity, item, runnable, i2);
             }
         });
     }
@@ -359,51 +363,35 @@ final class DriverDownloadUi {
         new Thread(new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.DriverDownloadUi$$ExternalSyntheticLambda6
             @Override // java.lang.Runnable
             public final void run() {
-                DriverDownloadUi.lambda$install$13(DriverCatalog.Downloaded.this, activity, item, runnable);
+                DriverDownloadUi.lambda$install$13(downloaded, activity, item, runnable);
             }
         }, "driver-install").start();
     }
 
     static /* synthetic */ void lambda$install$13(DriverCatalog.Downloaded downloaded, final Activity activity, DriverCatalog.Item item, final Runnable runnable) {
-        Throwable e;
-        final DriverStore.Info info;
-        FileInputStream fileInputStream;
-        final String str = null;
+        DriverStore.Info info0 = null;
+        String str0 = null;
         try {
+            FileInputStream fileInputStream = new FileInputStream(downloaded.file);
             try {
-                fileInputStream = new FileInputStream(downloaded.file);
-            } catch (Throwable th) {
-                downloaded.file.delete();
-                throw th;
-            }
-        } catch (IOException | RuntimeException e2) {
-            e = e2;
-            info = null;
-        }
-        try {
-            info = DriverInstaller.install(activity, fileInputStream, item.repo, item.url, downloaded.sha256);
-            try {
+                info0 = DriverInstaller.install(activity, fileInputStream, item.repo, item.url, downloaded.sha256);
+            } finally {
                 fileInputStream.close();
-            } catch (IOException | RuntimeException e3) {
-                e = e3;
-                str = friendly(e);
-                downloaded.file.delete();
-                activity.runOnUiThread(new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.DriverDownloadUi$$ExternalSyntheticLambda4
-                    @Override // java.lang.Runnable
-                    public final void run() {
-                        DriverDownloadUi.lambda$install$12(activity, runnable, str, info);
-                    }
-                });
             }
-            downloaded.file.delete();
-            activity.runOnUiThread(new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.DriverDownloadUi$$ExternalSyntheticLambda4
-                @Override // java.lang.Runnable
-                public final void run() {
-                    DriverDownloadUi.lambda$install$12(activity, runnable, str, info);
-                }
-            });
+        } catch (IOException | RuntimeException e) {
+            info0 = null;
+            str0 = friendly(e);
         } finally {
+            downloaded.file.delete();
         }
+        final DriverStore.Info info = info0;
+        final String str = str0;
+        activity.runOnUiThread(new Runnable() {
+            @Override // java.lang.Runnable
+            public final void run() {
+                DriverDownloadUi.lambda$install$12(activity, runnable, str, info);
+            }
+        });
     }
 
     static /* synthetic */ void lambda$install$12(Activity activity, Runnable runnable, String str, DriverStore.Info info) {

@@ -7,6 +7,9 @@ import io.github.belmantegu.ds.core.MiniJson;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -253,7 +256,6 @@ final class DriverCatalog {
     }
 
     static Listing list(Source source, Http http, Cache cache, long j) throws IOException {
-        IOException iOException;
         Reply reply;
         if (!allowedRepo(source.repo)) {
             throw new IOException("repository not allowed");
@@ -264,31 +266,35 @@ final class DriverCatalog {
         if (str2 != null && time > 0 && j >= time && j - time < CACHE_TTL_S) {
             return new Listing(parse(source.repo, str2), false, time);
         }
+        IOException failure;
         try {
             reply = http.get(listingUrl(source.repo), "application/vnd.github+json");
+            failure = null;
         } catch (IOException e) {
-            iOException = ((e instanceof UnknownHostException) || (e instanceof SocketTimeoutException) || (e instanceof ConnectException)) ? new IOException(Lang.s("No connection to GitHub. Check the internet and try again.", "Sem conexão com o GitHub. Verifique a internet e tente de novo."), e) : e;
+            reply = null;
+            failure = ((e instanceof UnknownHostException) || (e instanceof SocketTimeoutException) || (e instanceof ConnectException)) ? new IOException(Lang.s("No connection to GitHub. Check the internet and try again.", "Sem conexão com o GitHub. Verifique a internet e tente de novo."), e) : e;
         }
-        try {
-            if (reply.status == 200) {
-                String readText = readText(reply.body, MAX_LISTING_BYTES);
-                List<Item> parse = parse(source.repo, readText);
-                cache.put(str, readText, j);
-                return new Listing(parse, false, j);
-            }
-            iOException = new IOException(statusText(reply, j));
-            close(reply.body);
-            if (str2 != null) {
-                try {
-                    return new Listing(parse(source.repo, str2), true, time);
-                } catch (IOException unused) {
-                    throw iOException;
+        if (reply != null) {
+            try {
+                if (reply.status == 200) {
+                    String readText = readText(reply.body, MAX_LISTING_BYTES);
+                    List<Item> parse = parse(source.repo, readText);
+                    cache.put(str, readText, j);
+                    return new Listing(parse, false, j);
                 }
+                failure = new IOException(statusText(reply, j));
+            } finally {
+                close(reply.body);
             }
-            throw iOException;
-        } finally {
-            close(reply.body);
         }
+        if (str2 != null) {
+            try {
+                return new Listing(parse(source.repo, str2), true, time);
+            } catch (IOException unused) {
+                throw failure;
+            }
+        }
+        throw failure;
     }
 
     private static String statusText(Reply reply, long j) {
@@ -416,12 +422,88 @@ final class DriverCatalog {
         Code decompiled incorrectly, please refer to instructions dump.
         To view partially-correct add '--show-bad-code' argument
     */
-    static io.github.belmantegu.castlevaniarecomp.DriverCatalog.Downloaded download(io.github.belmantegu.castlevaniarecomp.DriverCatalog.Item r21, java.io.File r22, io.github.belmantegu.castlevaniarecomp.DriverCatalog.Http r23, io.github.belmantegu.castlevaniarecomp.DriverCatalog.Progress r24, java.util.Set<java.lang.String> r25, java.util.Map<java.lang.String, java.lang.String> r26) throws java.io.IOException {
-        /*
-            Method dump skipped, instructions count: 484
-            To view this dump add '--comments-level debug' option
-        */
-        throw new UnsupportedOperationException("Method not decompiled: io.github.belmantegu.castlevaniarecomp.DriverCatalog.download(io.github.belmantegu.castlevaniarecomp.DriverCatalog$Item, java.io.File, io.github.belmantegu.castlevaniarecomp.DriverCatalog$Http, io.github.belmantegu.castlevaniarecomp.DriverCatalog$Progress, java.util.Set, java.util.Map):io.github.belmantegu.castlevaniarecomp.DriverCatalog$Downloaded");
+    static Downloaded download(Item item, File file, Http http, Progress progress, Set<String> set, Map<String, String> map) throws IOException {
+        if (!allowedDownloadUrl(item.url, item.repo) || !allowedAsset(item.asset)) {
+            throw new IOException("package URL not allowed");
+        }
+        if (item.size > MAX_BYTES) {
+            throw tooBig();
+        }
+        String str = item.url;
+        for (int i = 0; i <= MAX_REDIRECTS; i++) {
+            Reply reply = http.get(str, "application/octet-stream");
+            try {
+                if (reply.status / 100 == 3) {
+                    str = reply.location == null ? "" : reply.location;
+                    if (!allowedRedirect(str)) {
+                        throw new IOException(Lang.s("The download was redirected somewhere that is not GitHub: refused.", "O download foi redirecionado para fora do GitHub: recusado."));
+                    }
+                    continue;
+                }
+                try {
+                    if (reply.status != 200) {
+                        if (reply.status != 403 && reply.status != 429) {
+                            throw new IOException("GitHub: HTTP " + reply.status);
+                        }
+                        throw new IOException(statusText(reply, System.currentTimeMillis() / 1000));
+                    }
+                    long expected = reply.length > 0 ? reply.length : item.size;
+                    if (reply.length > MAX_BYTES || expected > MAX_BYTES) {
+                        throw tooBig();
+                    }
+                    MessageDigest messageDigest = MessageDigest.getInstance("SHA-256");
+                    byte[] buf = new byte[65536];
+                    long got = 0;
+                    try (FileOutputStream out = new FileOutputStream(file)) {
+                        boolean first = true;
+                        int read;
+                        while ((read = reply.body.read(buf)) > 0) {
+                            if (first) {
+                                if (read < 4 || buf[0] != 80 || buf[1] != 75 || buf[2] != 3 || buf[3] != 4) {
+                                    throw new IOException(Lang.s("The file is not a zip package.", "O arquivo não é um pacote zip."));
+                                }
+                                first = false;
+                            }
+                            got += read;
+                            if (got > MAX_BYTES) {
+                                throw tooBig();
+                            }
+                            out.write(buf, 0, read);
+                            messageDigest.update(buf, 0, read);
+                            if (progress != null) {
+                                progress.update(got, expected);
+                            }
+                        }
+                    }
+                    if (got == 0) {
+                        throw new IOException(Lang.s("The download was empty.", "O download veio vazio."));
+                    }
+                    String hex = hex(messageDigest.digest());
+                    if (!item.digest.isEmpty() && !item.digest.equals(hex)) {
+                        throw new IOException(Lang.s("The download does not match the checksum the release publishes: discarded.", "O arquivo baixado não bate com o checksum publicado na release: descartado."));
+                    }
+                    boolean approved = set != null && set.contains(hex);
+                    String note = approved ? (map == null ? "" : map.get(hex)) : null;
+                    Trust trust = approved ? Trust.APPROVED : !item.digest.isEmpty() ? Trust.RELEASE_HASH : Trust.UNVERIFIED;
+                    return new Downloaded(file, hex, trust, note == null ? "" : note);
+                } catch (IOException | RuntimeException | NoSuchAlgorithmException e) {
+                    try {
+                        Files.deleteIfExists(file.toPath());
+                    } catch (IOException unused) {
+                    }
+                    if (e instanceof IOException) {
+                        throw (IOException) e;
+                    }
+                    if (e instanceof RuntimeException) {
+                        throw (RuntimeException) e;
+                    }
+                    throw new IOException(e);
+                }
+            } finally {
+                close(reply.body);
+            }
+        }
+        throw new IOException(Lang.s("Too many redirects.", "Redirecionamentos demais."));
     }
 
     private static IOException tooBig() {
@@ -465,7 +547,7 @@ final class DriverCatalog {
     static Http https(final String str) {
         return new Http() { // from class: io.github.belmantegu.castlevaniarecomp.DriverCatalog$$ExternalSyntheticLambda0
             @Override // io.github.belmantegu.castlevaniarecomp.DriverCatalog.Http
-            public final DriverCatalog.Reply get(String str2, String str3) {
+            public final DriverCatalog.Reply get(String str2, String str3) throws IOException {
                 return DriverCatalog.lambda$https$0(str, str2, str3);
             }
         };

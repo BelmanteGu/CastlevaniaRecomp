@@ -86,7 +86,7 @@ public final class RequestSigner {
         int i = 0;
         for (byte b : bArr) {
             if (b != 0) {
-                return i + (Integer.numberOfLeadingZeros(r3 & 255) - 24);
+                return i + (Integer.numberOfLeadingZeros(b & 255) - 24);
             }
             i += 8;
         }

@@ -273,41 +273,27 @@ final class DriverUi {
     }
 
     static /* synthetic */ void lambda$importZip$13(final Activity activity, Uri uri, final Runnable runnable) {
-        final String s;
-        final String valueOf;
-        InputStream openInputStream;
-        try {
-            openInputStream = activity.getContentResolver().openInputStream(uri);
-        } catch (IOException | RuntimeException e) {
-            s = Lang.s("Not a valid driver", "Driver inválido");
-            valueOf = String.valueOf(e.getMessage());
-        }
-        try {
+        String s0;
+        String v0;
+        try (InputStream openInputStream = activity.getContentResolver().openInputStream(uri)) {
             if (openInputStream == null) {
                 throw new IOException("cannot read the file");
             }
             DriverStore.Info install = DriverInstaller.install(activity, openInputStream, "import: " + uri.getLastPathSegment(), "", "");
-            s = Lang.s("Driver installed", "Driver instalado");
-            valueOf = install.name + "\n\n" + Lang.s("It is not in use yet: choose it in the driver window, which tests it first.", "Ele ainda não está em uso: escolha-o na janela de drivers, que o testa antes.");
-            if (openInputStream != null) {
-                openInputStream.close();
-            }
-            activity.runOnUiThread(new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.DriverUi$$ExternalSyntheticLambda8
-                @Override // java.lang.Runnable
-                public final void run() {
-                    DriverUi.lambda$importZip$12(activity, runnable, s, valueOf);
-                }
-            });
-        } catch (Throwable th) {
-            if (openInputStream != null) {
-                try {
-                    openInputStream.close();
-                } catch (Throwable th2) {
-                    th.addSuppressed(th2);
-                }
-            }
-            throw th;
+            s0 = Lang.s("Driver installed", "Driver instalado");
+            v0 = install.name + "\n\n" + Lang.s("It is not in use yet: choose it in the driver window, which tests it first.", "Ele ainda não está em uso: escolha-o na janela de drivers, que o testa antes.");
+        } catch (IOException | RuntimeException e) {
+            s0 = Lang.s("Not a valid driver", "Driver inválido");
+            v0 = String.valueOf(e.getMessage());
         }
+        final String s = s0;
+        final String valueOf = v0;
+        activity.runOnUiThread(new Runnable() {
+            @Override // java.lang.Runnable
+            public final void run() {
+                DriverUi.lambda$importZip$12(activity, runnable, s, valueOf);
+            }
+        });
     }
 
     static /* synthetic */ void lambda$importZip$12(Activity activity, Runnable runnable, String str, String str2) {

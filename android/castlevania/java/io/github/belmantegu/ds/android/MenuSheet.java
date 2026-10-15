@@ -34,7 +34,7 @@ public final class MenuSheet extends FrameLayout {
         setOnClickListener(new View.OnClickListener() { // from class: io.github.belmantegu.ds.android.MenuSheet$$ExternalSyntheticLambda0
             @Override // android.view.View.OnClickListener
             public final void onClick(View view) {
-                MenuSheet.Listener.this.onOutside();
+                listener.onOutside();
             }
         });
         LinearLayout linearLayout = new LinearLayout(context);

@@ -32,6 +32,7 @@ public class LauncherActivity extends Activity {
     private static final int MISSING = 2;
     private static final int NOT_READY = 1;
     private static final int PICK_ZIP = 1;
+    private static final int PICK_FOLDER = 5;
     private static final int READY = 0;
     private static final int REQUEST_OPTIONS = 4;
     private LauncherBackground background;
@@ -88,12 +89,12 @@ public class LauncherActivity extends Activity {
         ArrayList arrayList = new ArrayList();
         arrayList.add(new MenuEntry("play", "play", Lang.s("Play", "Jogar")));
         arrayList.add(new MenuEntry("options", "sliders", Lang.s("Options", "Opções")));
-        arrayList.add(new MenuEntry("files", "folder", Lang.s("Game files", "Arquivos"), ".zip"));
+        arrayList.add(new MenuEntry("files", "folder", Lang.s("Game files", "Arquivos"), "NSP"));
         arrayList.add(new MenuEntry("quit", "logout", Lang.s("Quit", "Sair")));
         ArrayList arrayList2 = new ArrayList();
         arrayList2.add(new HomeSpec.Hint("A", Lang.s("Select", "Selecionar"), GameTheme.PAD_A));
         arrayList2.add(new HomeSpec.Hint("B", Lang.s("Back", "Voltar"), GameTheme.PAD_B));
-        return new HomeSpec("PROJETO BELMANTE", "Castlevania", arrayList, arrayList2, new HomeSpec.Hint("X", Lang.s("Import", "Importar"), GameTheme.PAD_X), new HomeSpec.Hint("Y", Lang.s("Details", "Detalhes"), GameTheme.PAD_Y), Lang.s("Import the .zip", "Importar o .zip"), Lang.s("Details", "Detalhes"), Lang.s("Version ", "Versão ") + versionName());
+        return new HomeSpec("PROJETO BELMANTE", "Castlevania", arrayList, arrayList2, new HomeSpec.Hint("X", Lang.s("Import", "Importar"), GameTheme.PAD_X), new HomeSpec.Hint("Y", Lang.s("Details", "Detalhes"), GameTheme.PAD_Y), Lang.s("Import the game", "Importar o jogo"), Lang.s("Details", "Detalhes"), Lang.s("Version ", "Versão ") + versionName());
     }
 
     @Override // android.app.Activity
@@ -304,8 +305,12 @@ public class LauncherActivity extends Activity {
             this.home.setLocked(0, true, Lang.s("Importing…", "Importando…"));
             this.home.hideCard();
             this.home.showBusy(Lang.s("Importing the game data…", "Importando os dados do jogo…"));
-            this.home.setProgress(current.done / Math.max(1L, current.total));
-            this.home.setMeta(String.format(Locale.US, "%.2f / %.2f GB  ·  " + Lang.s("file %d of %d", "arquivo %d de %d"), Double.valueOf(current.done / 1.073741824E9d), Double.valueOf(current.total / 1.073741824E9d), Integer.valueOf(current.files), Integer.valueOf(current.filesTotal)));
+            this.home.setProgress(((float) current.done) / Math.max(1L, current.total));
+            if (current.nsp) {
+                this.home.setMeta(String.format(Locale.US, "%s  ·  %.2f / %.2f GB  ·  %s", phaseLabel(current.phase), Double.valueOf(current.done / 1.073741824E9d), Double.valueOf(current.total / 1.073741824E9d), shortName(current.currentName)));
+            } else {
+                this.home.setMeta(String.format(Locale.US, "%.2f / %.2f GB  ·  " + Lang.s("file %d of %d", "arquivo %d de %d"), Double.valueOf(current.done / 1.073741824E9d), Double.valueOf(current.total / 1.073741824E9d), Integer.valueOf(current.files), Integer.valueOf(current.filesTotal)));
+            }
             return;
         }
         if (current != null && !current.acknowledged) {
@@ -322,7 +327,7 @@ public class LauncherActivity extends Activity {
         this.home.setLocked(0, gameState != 0, Lang.s("Import the game", "Importe o jogo"));
         if (gameState == 2) {
             this.home.hideStatus();
-            this.home.showCard(3, Lang.s("Game data not found", "Dados do jogo não encontrados"), Lang.s("Import Castlevania-data.zip (Game files). It is read from the file and goes to the app's own folder.", "Importe o Castlevania-data.zip (Arquivos). Ele é lido do arquivo e vai para a pasta própria do app."), true);
+            this.home.showCard(3, Lang.s("Game data not found", "Dados do jogo não encontrados"), Lang.s("Game files: choose the folder with your prod.keys, title.keys and the game's NSPs (base + update 1.1.0). The phone extracts the game into the app's own folder.", "Arquivos: escolha a pasta com o seu prod.keys, title.keys e os NSPs do jogo (base + atualização 1.1.0). O aparelho extrai o jogo para a pasta própria do app."), true);
             return;
         }
         if (gameState == 1) {
@@ -330,9 +335,9 @@ public class LauncherActivity extends Activity {
             HomeScreen homeScreen = this.home;
             String s2 = Lang.s("Game data incomplete", "Dados do jogo incompletos");
             if (AppFiles.hasAnalysis(this)) {
-                s = Lang.s("The extract/romfs/Data folder is missing. Import the full data .zip.", "Falta a pasta extract/romfs/Data. Importe o .zip completo dos dados.");
+                s = AppFiles.hasRomfs(this) ? Lang.s("The shaders (spirv/) are missing. Run Game files again: it only adds what is missing.", "Faltam os shaders (spirv/). Rode Arquivos de novo: ela só completa o que falta.") : Lang.s("The extract/romfs/Data folder is missing. Run Game files again: it continues where it stopped.", "Falta a pasta extract/romfs/Data. Rode Arquivos de novo: ela continua de onde parou.");
             } else {
-                s = Lang.s("analysis/main.bin is missing. Import the full data .zip.", "Falta o analysis/main.bin. Importe o .zip completo dos dados.");
+                s = Lang.s("analysis/main.bin is missing. Run Game files again: it continues where it stopped.", "Falta o analysis/main.bin. Rode Arquivos de novo: ela continua de onde parou.");
             }
             homeScreen.showCard(2, s2, s, true);
             return;
@@ -373,6 +378,8 @@ public class LauncherActivity extends Activity {
                 str2 = "Falha na importação";
             }
             DsDialog.alert(this, Lang.s(str, str2), importJob.error, null);
+        } else if (importJob.nsp) {
+            say(String.format(Locale.US, Lang.s("Import done in %.0f s: the game is ready", "Importação concluída em %.0f s: o jogo está pronto"), Double.valueOf(importJob.seconds)));
         } else if (importJob.result != null) {
             ZipImporter.Result result = importJob.result;
             say(String.format(Locale.US, Lang.s("Import done: %d files (%d copied, %d already there) in %.0f s", "Importação concluída: %d arquivos (%d copiados, %d já existiam) em %.0f s"), Integer.valueOf(result.files), Integer.valueOf(result.copied), Integer.valueOf(result.skipped), Double.valueOf(importJob.seconds)));
@@ -391,18 +398,55 @@ public class LauncherActivity extends Activity {
             });
             return;
         }
-        DsDialog.confirm(this, Lang.s("Choose a file", "Escolher um arquivo"), Lang.s("Choose Castlevania-data.zip, made from your own copy of the game (it is usually in Downloads).", "Escolha o Castlevania-data.zip, feito da sua própria cópia do jogo (costuma estar em Downloads).") + "\n\n" + Lang.s("The next screen is Android's own file chooser.", "A próxima tela é o seletor de arquivos do próprio Android."), Lang.s("Continue", "Continuar"), Lang.s("Cancel", "Cancelar"), new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.LauncherActivity$$ExternalSyntheticLambda5
-            @Override // java.lang.Runnable
-            public final void run() {
-                LauncherActivity.this.m13xf4f7d637();
+        DsDialog.show(this, Lang.s("Import the game", "Importar o jogo"), DsDialog.body(this, Lang.s("Choose the folder that has your prod.keys and title.keys and the game's NSPs: the base game (0100BA4026E94000) and the update 1.1.0 (0100BA4026E94800). Sub-folders are searched too. The phone reads them where they are and extracts about 3.6 GB into the app's own folder; it takes a few minutes and continues where it stopped if interrupted.", "Escolha a pasta que tem o seu prod.keys e title.keys e os NSPs do jogo: o jogo base (0100BA4026E94000) e a atualização 1.1.0 (0100BA4026E94800). As subpastas também são procuradas. O aparelho lê os arquivos onde estão e extrai cerca de 3,6 GB para a pasta própria do app; leva alguns minutos e continua de onde parou se for interrompido.") + "\n\n" + Lang.s("The next screen is Android's own folder chooser.", "A próxima tela é o seletor de pastas do próprio Android.")), new String[]{Lang.s("Choose the folder", "Escolher a pasta"), Lang.s("A data .zip", "Um .zip de dados"), Lang.s("Cancel", "Cancelar")}, 0, new DsDialog.Choice() {
+            @Override // io.github.belmantegu.ds.android.DsDialog.Choice
+            public final void picked(int i) {
+                if (i == 0) {
+                    LauncherActivity.this.pickFolder();
+                } else if (i == 1) {
+                    LauncherActivity.this.m13xf4f7d637();
+                }
             }
         });
+    }
+
+    void pickFolder() {
+        Intent intent = new Intent("android.intent.action.OPEN_DOCUMENT_TREE");
+        try {
+            startActivityForResult(intent, PICK_FOLDER);
+        } catch (RuntimeException e) {
+            say(Lang.s("No folder chooser available: ", "Nenhum seletor de pastas disponível: ") + e.getMessage());
+        }
+    }
+
+    private static String phaseLabel(String phase) {
+        if ("scan".equals(phase)) {
+            return Lang.s("Reading the NSPs", "Lendo os NSPs");
+        }
+        if ("exefs".equals(phase)) {
+            return Lang.s("Program", "Programa");
+        }
+        if ("romfs".equals(phase)) {
+            return Lang.s("Game files", "Arquivos do jogo");
+        }
+        if ("shaders".equals(phase)) {
+            return Lang.s("Shaders", "Shaders");
+        }
+        return phase == null ? "" : phase;
+    }
+
+    private static String shortName(String name) {
+        if (name == null) {
+            return "";
+        }
+        String n = name.substring(name.lastIndexOf('/') + 1);
+        return n.length() > 28 ? n.substring(0, 27) + "…" : n;
     }
 
     static /* synthetic */ void lambda$importPack$2() {
         ImportJob current = ImportJob.current();
         if (current != null) {
-            current.cancel.set(true);
+            current.requestCancel();
         }
     }
 
@@ -426,6 +470,14 @@ public class LauncherActivity extends Activity {
             if (i2 == -1 && intent != null && "import".equals(intent.getStringExtra("action"))) {
                 importPack();
                 return;
+            }
+            return;
+        }
+        if (i == PICK_FOLDER) {
+            if (i2 == -1 && intent != null && intent.getData() != null) {
+                ImportJob.startNsp(this, intent.getData(), AppFiles.dataDir(this));
+                this.ui.removeCallbacks(this.tick);
+                this.ui.post(this.tick);
             }
             return;
         }
@@ -459,9 +511,9 @@ public class LauncherActivity extends Activity {
             if (!AppFiles.hasRomfs(this)) {
                 s3 = s4;
             }
-            arrayList.add(row.row("extract/romfs/Data", s3));
+            arrayList.add(row.row("extract/romfs/Data", s3).row("spirv/results.tsv", AppFiles.hasShaders(this) ? Lang.s("Found", "Encontrado") : s4));
             arrayList.add(new HomeDetails.Section(Lang.s("Game folder", "Pasta do jogo")).path(dataDir.getAbsolutePath()));
-            arrayList.add(new HomeDetails.Section(Lang.s("How to fix it", "Como resolver")).text(Lang.s("Import Castlevania-data.zip with Game files: it is read from the file and goes to the folder above; no permission is needed. The .zip comes from your own copy of the game (docs/nvn/CASTLEVANIA.md of the project).", "Importe o Castlevania-data.zip em Arquivos: ele é lido do arquivo e vai para a pasta acima; não precisa de permissão. O .zip vem da sua própria cópia do jogo (docs/nvn/CASTLEVANIA.md do projeto).")));
+            arrayList.add(new HomeDetails.Section(Lang.s("How to fix it", "Como resolver")).text(Lang.s("Game files: choose the folder with your prod.keys, title.keys and the NSPs of the base game and of update 1.1.0. The phone extracts the game into the folder above (about 3.6 GB); no permission is needed. docs/castlevania/ANDROID.md of the project has the details.", "Arquivos: escolha a pasta com o seu prod.keys, title.keys e os NSPs do jogo base e da atualização 1.1.0. O aparelho extrai o jogo para a pasta acima (cerca de 3,6 GB); não precisa de permissão. docs/castlevania/ANDROID.md do projeto tem os detalhes.")));
             str = str3;
             str2 = s2;
         } else {
@@ -492,6 +544,13 @@ public class LauncherActivity extends Activity {
     }
 
     private void startGame() {
+        if (gameReady() && ImportJob.shadersMissing(this, AppFiles.dataDir(this))) {
+            ImportJob.startShaders(this, AppFiles.dataDir(this));
+            say(Lang.s("Installing this version's shaders; press Play again when done", "Instalando os shaders desta versão; aperte Jogar de novo ao terminar"));
+            this.ui.removeCallbacks(this.tick);
+            this.ui.post(this.tick);
+            return;
+        }
         if (gameReady()) {
             String prepareLaunch = DriverStore.prepareLaunch(this);
             if (prepareLaunch != null) {

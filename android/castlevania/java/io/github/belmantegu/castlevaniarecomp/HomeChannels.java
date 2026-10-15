@@ -75,7 +75,7 @@ final class HomeChannels {
             @Override // java.util.function.BooleanSupplier
             public final boolean getAsBoolean() {
                 boolean confirmLinks;
-                confirmLinks = Settings.this.confirmLinks();
+                confirmLinks = settings.confirmLinks();
                 return confirmLinks;
             }
         });
@@ -84,7 +84,7 @@ final class HomeChannels {
             Thread thread = new Thread(new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.HomeChannels$$ExternalSyntheticLambda2
                 @Override // java.lang.Runnable
                 public final void run() {
-                    HomeChannels.lambda$attach$4(LinksClient.this, activity, channelButtons);
+                    HomeChannels.lambda$attach$4(client, activity, channelButtons);
                 }
             }, "channels-refresh");
             thread.setDaemon(true);
@@ -113,28 +113,14 @@ final class HomeChannels {
 
     /* JADX INFO: Access modifiers changed from: private */
     public static Bitmap embedded(Activity activity, String str) {
-        InputStream open;
-        Bitmap decodeStream;
         String[] strArr = {".jpg", ".png"};
         for (int i = 0; i < 2; i++) {
-            String str2 = strArr[i];
-            try {
-                open = activity.getAssets().open("links/" + str + str2);
-                try {
-                    decodeStream = BitmapFactory.decodeStream(open);
-                } finally {
+            try (InputStream open = activity.getAssets().open("links/" + str + strArr[i])) {
+                Bitmap decodeStream = BitmapFactory.decodeStream(open);
+                if (decodeStream != null) {
+                    return decodeStream;
                 }
             } catch (IOException unused) {
-                continue;
-            }
-            if (decodeStream != null) {
-                if (open != null) {
-                    open.close();
-                }
-                return decodeStream;
-            }
-            if (open != null) {
-                open.close();
             }
         }
         int identifier = activity.getResources().getIdentifier("channel_" + str, "drawable", activity.getPackageName());

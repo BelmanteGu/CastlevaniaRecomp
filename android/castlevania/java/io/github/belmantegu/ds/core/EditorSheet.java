@@ -1,5 +1,8 @@
 package io.github.belmantegu.ds.core;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /* loaded from: classes.dex */
 public final class EditorSheet {
     private static final float SELECTED_WEIGHT = 1000.0f;
@@ -71,11 +74,55 @@ public final class EditorSheet {
         Code decompiled incorrectly, please refer to instructions dump.
         To view partially-correct add '--show-bad-code' argument
     */
-    public static io.github.belmantegu.ds.core.EditorSheet.Placement place(float r21, float r22, float r23, float r24, float r25, java.util.List<io.github.belmantegu.ds.core.EditorSheet.Rect> r26, int r27, io.github.belmantegu.ds.core.EditorSheet.Side r28) {
-        /*
-            Method dump skipped, instructions count: 262
-            To view this dump add '--comments-level debug' option
-        */
-        throw new UnsupportedOperationException("Method not decompiled: io.github.belmantegu.ds.core.EditorSheet.place(float, float, float, float, float, java.util.List, int, io.github.belmantegu.ds.core.EditorSheet$Side):io.github.belmantegu.ds.core.EditorSheet$Placement");
+    public static Placement place(float f, float f2, float f3, float f4, float f5, List<Rect> list, int i, Side side) {
+        float f9 = 2.0f * f5;
+        float f10 = f - f9;
+        float min = Math.min(f3, f10);
+        float f11 = f2 - f9;
+        float min2 = Math.min(f4, f11);
+        ArrayList<Side> sides = new ArrayList<>();
+        if (side != null) {
+            sides.add(side);
+        }
+        for (Side side2 : Side.values()) {
+            if (side2 != side) {
+                sides.add(side2);
+            }
+        }
+        Placement placement = null;
+        float best = Float.MAX_VALUE;
+        for (Side side3 : sides) {
+            boolean z = side3 == Side.TOP || side3 == Side.BOTTOM;
+            float span = z ? f10 - min : f11 - min2;
+            for (int i3 = 0; i3 <= 12; i3++) {
+                float t = (((i3 % 2 == 0 ? 1 : -1) * ((i3 + 1) / 2)) / 12.0f) + 0.5f;
+                if (t < 0.0f || t > 1.0f) {
+                    continue;
+                }
+                float along = f5 + (t * span);
+                float x = z ? along : (side3 == Side.LEFT ? f5 : (f - f5) - min);
+                float y = z ? (side3 == Side.TOP ? f5 : (f2 - f5) - min2) : along;
+                Rect rect = new Rect(x, y, x + min, y + min2);
+                float selected = 0.0f;
+                float others = 0.0f;
+                for (int k = 0; k < list.size(); k++) {
+                    float overlap = rect.overlap(list.get(k));
+                    if (k == i) {
+                        selected += overlap;
+                    } else {
+                        others += overlap;
+                    }
+                }
+                float score = (1000.0f * selected) + others;
+                if (score < best) {
+                    placement = new Placement(side3, x, y, selected, others);
+                    if (score == 0.0f) {
+                        return placement;
+                    }
+                    best = score;
+                }
+            }
+        }
+        return placement;
     }
 }

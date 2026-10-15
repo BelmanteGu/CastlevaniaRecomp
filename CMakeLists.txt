@@ -187,6 +187,10 @@ if(ANDROID)
         runtime/src/platform_android_input.cpp runtime/src/platform_android_audio.cpp runtime/src/memguard_android.cpp
         "${GLUE}/android_native_app_glue.c")
     target_include_directories(${NX_GAME} PRIVATE runtime/include runtime/src "${NX_GAME_DIR}" "${NX_VULKAN_SDK}/Include" "${GLUE}")
+    # Castlevania's launcher (android/castlevania): GameActivity's native methods (touch layout, overlay state, FPS).
+    if(NX_GAME MATCHES "^castlevania")
+        target_sources(${NX_GAME} PRIVATE android/castlevania/jni/game_activity_jni.cpp)
+    endif()
     # Our ANativeActivity_onCreate (platform_android.cpp) runs first, on the UI thread, then calls the glue's.
     set_source_files_properties("${GLUE}/android_native_app_glue.c" PROPERTIES
         COMPILE_DEFINITIONS "ANativeActivity_onCreate=glue_ANativeActivity_onCreate")

@@ -440,7 +440,8 @@ public final class OptionsModel implements OptionsPresenter {
         }
         if (optionSpec.kind == OptionSpec.Kind.TOGGLE) {
             if (prop.store == Props.Store.LAYOUT) {
-                this.store.layout().visible = !r4.visible;
+                ControlLayout r4 = this.store.layout();
+                r4.visible = !r4.visible;
                 this.store.layoutChanged();
                 return true;
             }

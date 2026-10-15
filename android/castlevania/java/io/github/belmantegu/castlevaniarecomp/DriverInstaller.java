@@ -1,5 +1,16 @@
 package io.github.belmantegu.castlevaniarecomp;
 
+import android.content.Context;
+import android.os.Build;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
 /* loaded from: classes.dex */
 final class DriverInstaller {
     private static final long MAX_BYTES = 419430400;
@@ -173,11 +184,91 @@ final class DriverInstaller {
         Code decompiled incorrectly, please refer to instructions dump.
         To view partially-correct add '--show-bad-code' argument
     */
-    static io.github.belmantegu.castlevaniarecomp.DriverStore.Info install(android.content.Context r15, java.io.InputStream r16, java.lang.String r17, java.lang.String r18, java.lang.String r19) throws java.io.IOException {
-        /*
-            Method dump skipped, instructions count: 497
-            To view this dump add '--comments-level debug' option
-        */
-        throw new UnsupportedOperationException("Method not decompiled: io.github.belmantegu.castlevaniarecomp.DriverInstaller.install(android.content.Context, java.io.InputStream, java.lang.String, java.lang.String, java.lang.String):io.github.belmantegu.castlevaniarecomp.DriverStore$Info");
+    static DriverStore.Info install(Context context, InputStream inputStream, String source, String url, String sha256) throws IOException {
+        File tmp = new File(DriverStore.root(context), ".tmp-" + System.nanoTime());
+        tmp.mkdirs();
+        try {
+            String meta = null;
+            try (ZipInputStream zip = new ZipInputStream(inputStream)) {
+                byte[] buf = new byte[65536];
+                long total = 0;
+                int files = 0;
+                ZipEntry entry;
+                while ((entry = zip.getNextEntry()) != null) {
+                    String name = entry.getName();
+                    if (entry.isDirectory()) {
+                        continue;
+                    }
+                    if (++files > 64) {
+                        throw new IOException(Lang.s("The package has too many files", "O pacote tem arquivos demais"));
+                    }
+                    if (!DriverChecks.safeEntryName(name)) {
+                        throw new IOException(Lang.s("The package has an unsafe file name", "O pacote tem um nome de arquivo inseguro"));
+                    }
+                    String base = name.substring(name.lastIndexOf(47) + 1);
+                    ByteArrayOutputStream metaOut = base.equals("meta.json") ? new ByteArrayOutputStream() : null;
+                    try (FileOutputStream out = new FileOutputStream(new File(tmp, base))) {
+                        int read;
+                        while ((read = zip.read(buf)) > 0) {
+                            total += read;
+                            if (total > MAX_BYTES) {
+                                throw new IOException(Lang.s("The package is too big", "O pacote é grande demais"));
+                            }
+                            out.write(buf, 0, read);
+                            if (metaOut != null && metaOut.size() < 65536) {
+                                metaOut.write(buf, 0, read);
+                            }
+                        }
+                    }
+                    if (metaOut != null) {
+                        meta = metaOut.toString("UTF-8");
+                    }
+                }
+            }
+            DriverChecks.Meta m = DriverChecks.parseMeta(meta == null ? "" : meta);
+            String problem = DriverChecks.validate(m, Build.VERSION.SDK_INT);
+            if (problem != null) {
+                throw new IOException(problem);
+            }
+            File lib = new File(tmp, m.libraryName);
+            if (!lib.isFile()) {
+                throw new IOException(Lang.s("The package has no driver library", "O pacote não tem a biblioteca do driver"));
+            }
+            String sizeProblem = DriverChecks.checkLibrarySize(lib.length());
+            if (sizeProblem != null) {
+                throw new IOException(sizeProblem);
+            }
+            byte[] head = new byte[20];
+            int n;
+            try (FileInputStream in = new FileInputStream(lib)) {
+                n = in.read(head);
+            }
+            if (!DriverChecks.isAarch64Elf(head, n)) {
+                throw new IOException(Lang.s("The library is not ARM64 (64-bit)", "A biblioteca não é ARM64 (64 bits)"));
+            }
+            DriverStore.Info info = new DriverStore.Info();
+            info.library = m.libraryName;
+            info.name = m.name;
+            info.version = m.version();
+            info.source = source;
+            info.url = url == null ? "" : url;
+            info.sha256 = sha256 == null ? "" : sha256;
+            info.size = lib.length();
+            info.id = DriverChecks.sanitizeId(info.name + (info.version.isEmpty() ? "" : "-" + info.version));
+            DriverStore.write(tmp, info);
+            File dest = new File(DriverStore.root(context), info.id);
+            if (info.id.equals(DriverStore.activeId(context))) {
+                DriverStore.setActive(context, "");
+            }
+            DriverStore.deleteTree(dest);
+            if (!tmp.renameTo(dest)) {
+                throw new IOException(Lang.s("Could not put the driver in place", "Não deu para guardar o driver"));
+            }
+            DriverStore.deleteTree(tmp);
+            return info;
+        } catch (Throwable t) {
+            DriverStore.deleteTree(tmp);
+            throw t;
+        }
     }
 }

@@ -378,12 +378,38 @@ public class LayoutEditorActivity extends Activity {
             Code decompiled incorrectly, please refer to instructions dump.
             To view partially-correct add '--show-bad-code' argument
         */
-        protected void onDraw(android.graphics.Canvas r21) {
-            /*
-                Method dump skipped, instructions count: 396
-                To view this dump add '--comments-level debug' option
-            */
-            throw new UnsupportedOperationException("Method not decompiled: io.github.belmantegu.castlevaniarecomp.LayoutEditorActivity.Surface.onDraw(android.graphics.Canvas):void");
+        protected void onDraw(Canvas canvas) {
+            int width = getWidth();
+            int height = getHeight();
+            canvas.drawColor(LayoutEditorActivity.this.ds.theme.bg);
+            if (LayoutEditorActivity.this.backdrop != null) {
+                float f3 = width;
+                float f4 = height;
+                float max = Math.max(f3 / LayoutEditorActivity.this.backdrop.getWidth(), f4 / LayoutEditorActivity.this.backdrop.getHeight());
+                float width2 = LayoutEditorActivity.this.backdrop.getWidth() * max;
+                float height2 = LayoutEditorActivity.this.backdrop.getHeight() * max;
+                canvas.drawBitmap(LayoutEditorActivity.this.backdrop, (Rect) null, new Rect((int) ((f3 - width2) / 2.0f), (int) ((f4 - height2) / 2.0f), (int) ((f3 + width2) / 2.0f), (int) ((f4 + height2) / 2.0f)), this.p);
+            }
+            canvas.drawColor(GameTheme.withAlpha(LayoutEditorActivity.this.ds.theme.bg, 0.25f));
+            for (int i = 0; i < LayoutEditorActivity.this.layout.items.length; i++) {
+                ControlLayout.Item item = LayoutEditorActivity.this.layout.items[i];
+                float x = item.x * width;
+                float y = item.y * height;
+                float radius = LayoutEditorActivity.this.layout.radius(item) * height;
+                if (item.isMenu()) {
+                    ControlsView.drawMenuButton(canvas, LayoutEditorActivity.this.ds, this.disc, this.ring, x, y, radius, Math.max(0.6f, LayoutEditorActivity.this.layout.alpha(item)), false);
+                } else if (LayoutEditorActivity.this.art[i] != null) {
+                    this.p.setAlpha(alpha(item));
+                    drawArt(canvas, LayoutEditorActivity.this.art[i], LayoutEditorActivity.this.artBox[i], x, y, radius, this.p);
+                    if (item.isStick() && LayoutEditorActivity.this.knob != null) {
+                        drawArt(canvas, LayoutEditorActivity.this.knob, LayoutEditorActivity.this.knobBox, x, y, radius * 0.44117647f, this.p);
+                    }
+                }
+                if (i == LayoutEditorActivity.this.selected) {
+                    this.mark.setStrokeWidth(Math.max(3.0f, (LayoutEditorActivity.this.ds.cq * 0.5f) / 2.0f));
+                    canvas.drawCircle(x, y, 1.18f * radius, this.mark);
+                }
+            }
         }
 
         private void drawArt(Canvas canvas, Bitmap bitmap, float[] fArr, float f, float f2, float f3, Paint paint) {
@@ -400,7 +426,8 @@ public class LayoutEditorActivity extends Activity {
             float f3 = Float.MAX_VALUE;
             for (int i2 = 0; i2 < LayoutEditorActivity.this.layout.items.length; i2++) {
                 float f4 = height;
-                float radius = LayoutEditorActivity.this.layout.radius(LayoutEditorActivity.this.layout.items[i2]) * f4 * 1.2f;
+                ControlLayout.Item r5 = LayoutEditorActivity.this.layout.items[i2];
+                float radius = LayoutEditorActivity.this.layout.radius(r5) * f4 * 1.2f;
                 float hypot = (float) Math.hypot(f - (r5.x * width), f2 - (r5.y * f4));
                 if (hypot <= radius) {
                     float f5 = hypot / radius;

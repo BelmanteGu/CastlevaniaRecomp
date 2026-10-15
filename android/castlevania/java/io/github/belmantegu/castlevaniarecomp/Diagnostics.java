@@ -245,7 +245,7 @@ final class Diagnostics {
 
     private static String getprop(String str) {
         try {
-            Process start = new ProcessBuilder("getprop", str).redirectErrorStream(true).start();
+            java.lang.Process start = new ProcessBuilder("getprop", str).redirectErrorStream(true).start();
             InputStream inputStream = start.getInputStream();
             try {
                 byte[] bArr = new byte[ImageVerifier.MAX_DIMENSION];
@@ -292,7 +292,7 @@ final class Diagnostics {
 
     private static String logcat(int i) {
         try {
-            Process start = new ProcessBuilder("logcat", "-d", "-v", "time", "-s", "castlevania:*", "AndroidRuntime:*", "DEBUG:*", "libc:*").redirectErrorStream(true).start();
+            java.lang.Process start = new ProcessBuilder("logcat", "-d", "-v", "time", "-s", "castlevania:*", "AndroidRuntime:*", "DEBUG:*", "libc:*").redirectErrorStream(true).start();
             StringBuilder sb = new StringBuilder();
             InputStream inputStream = start.getInputStream();
             try {

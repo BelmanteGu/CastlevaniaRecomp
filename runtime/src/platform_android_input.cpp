@@ -205,7 +205,7 @@ void read_pad(PadState& p) {
             // thumb on the right side.
             if (drawn && std::abs(dx) > 0.85f) p.buttons |= kY;
         } else {
-            p.buttons |= t.button;
+            p.buttons |= t.button & ~kTouchMenu;
         }
     }
     input_script(p);  // NX_INPUT_SCRIPT (config.txt): scripted runs on the phone, as on the Mac
@@ -216,7 +216,7 @@ void read_pad(PadState& p) {
 size_t touch_overlay(OverlayShape* out, size_t max) {
     size_t n = 0, k = 0;
     const TouchButton* b = touch_buttons(n);
-    if (!n) return 0;
+    if (!n || touch_java_draws()) return 0;
     std::lock_guard lk(g_in);
     if (g_gamepad) return 0;
     const Touch* stick = nullptr;
@@ -235,6 +235,27 @@ size_t touch_overlay(OverlayShape* out, size_t max) {
         out[k++] = {0.15f, 0.72f, 0.12f, 0.08f};  // where the stick goes
     }
     return k;
+}
+
+size_t touch_state(float* out, size_t max) {
+    size_t n = 0;
+    const TouchButton* b = touch_buttons(n);
+    if (max < 7 + n) return 0;
+    std::lock_guard lk(g_in);
+    const Touch* stick = nullptr;
+    uint64_t held = 0;
+    for (const auto& t : g_touches) {
+        if (t.left) stick = &t;
+        held |= t.button;
+    }
+    float w = std::max(1.f, g_w), h = std::max(1.f, g_h);
+    out[0] = g_gamepad ? 0.f : 1.f;
+    out[1] = stick ? 1.f : 0.f;
+    out[2] = stick ? stick->x0 / w : 0.f, out[3] = stick ? stick->y0 / h : 0.f;
+    out[4] = stick ? stick->x / w : 0.f, out[5] = stick ? stick->y / h : 0.f;
+    out[6] = 0.12f;  // read_pad's full deflection: 12% of the height
+    for (size_t i = 0; i < n; i++) out[7 + i] = held & b[i].button ? 1.f : 0.f;
+    return 7 + n;
 }
 
 }  // namespace nx::plat

@@ -10,6 +10,7 @@
 // on the Mac with NX_PRESENT_TEST.
 #include "touch_layout.h"
 
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -27,9 +28,27 @@ const TouchButton kWonder[] = {
     {0.045f, 0.07f, 0.045f, kL},     {0.545f, 0.07f, 0.040f, kPlus}, {0.455f, 0.07f, 0.040f, kMinus},
 };
 
+constexpr size_t kCustomMax = 32;
+TouchButton g_custom[kCustomMax];
+std::atomic<size_t> g_custom_count{0};
+std::atomic<bool> g_java_draws{false};
+
 }  // namespace
 
+void touch_set_layout(const TouchButton* buttons, size_t count) {
+    count = count < kCustomMax ? count : kCustomMax;
+    g_custom_count = 0;  // readers see no layout while it changes (a few microseconds, on resume only)
+    for (size_t i = 0; i < count; i++) g_custom[i] = buttons[i];
+    g_custom_count = count;
+}
+void touch_set_java_draws(bool on) { g_java_draws = on; }
+bool touch_java_draws() { return g_java_draws; }
+
 const TouchButton* touch_buttons(size_t& count) {
+    if (size_t n = g_custom_count) {
+        count = n;
+        return g_custom;
+    }
     static const bool wonder = std::strcmp(game::kInfo.id, "wonder") == 0;
     count = wonder ? sizeof kWonder / sizeof kWonder[0] : 0;
     return wonder ? kWonder : nullptr;

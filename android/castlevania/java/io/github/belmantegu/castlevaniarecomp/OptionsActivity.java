@@ -355,7 +355,7 @@ public class OptionsActivity extends Activity implements OptionsScreen.Host {
             case DsNotice.INFO /* 0 */:
                 OptionsScreen optionsScreen = this.view;
                 Objects.requireNonNull(optionsScreen);
-                DriverUi.show(this, new OptionsActivity$$ExternalSyntheticLambda2(optionsScreen), new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.OptionsActivity$$ExternalSyntheticLambda3
+                DriverUi.show(this, optionsScreen::refresh, new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.OptionsActivity$$ExternalSyntheticLambda3
                     @Override // java.lang.Runnable
                     public final void run() {
                         OptionsActivity.this.m48xfb0b5d1();
@@ -404,7 +404,7 @@ public class OptionsActivity extends Activity implements OptionsScreen.Host {
             case '\t':
                 OptionsScreen optionsScreen2 = this.view;
                 Objects.requireNonNull(optionsScreen2);
-                DriverDownloadUi.start(this, new OptionsActivity$$ExternalSyntheticLambda2(optionsScreen2));
+                DriverDownloadUi.start(this, optionsScreen2::refresh);
                 break;
             case '\n':
                 this.store.layout().resetAll();
@@ -688,7 +688,7 @@ public class OptionsActivity extends Activity implements OptionsScreen.Host {
         if (i == REQUEST_DRIVER_ZIP) {
             OptionsScreen optionsScreen = this.view;
             Objects.requireNonNull(optionsScreen);
-            DriverUi.importZip(this, data, new OptionsActivity$$ExternalSyntheticLambda2(optionsScreen));
+            DriverUi.importZip(this, data, optionsScreen::refresh);
         } else if (i == REQUEST_DIAGNOSTICS) {
             say(Lang.s("Saving the diagnostics…", "Salvando o diagnóstico…"));
             new Thread(new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.OptionsActivity$$ExternalSyntheticLambda9
@@ -702,32 +702,17 @@ public class OptionsActivity extends Activity implements OptionsScreen.Host {
 
     /* renamed from: lambda$onActivityResult$7$io-github-belmantegu-castlevaniarecomp-OptionsActivity, reason: not valid java name */
     /* synthetic */ void m50xd50c48d4(Uri uri) {
-        final String valueOf;
-        OutputStream openOutputStream;
-        try {
-            openOutputStream = getContentResolver().openOutputStream(uri);
-            try {
-            } catch (Throwable th) {
-                if (openOutputStream != null) {
-                    try {
-                        openOutputStream.close();
-                    } catch (Throwable th2) {
-                        th.addSuppressed(th2);
-                    }
-                }
-                throw th;
+        String v0;
+        try (OutputStream openOutputStream = getContentResolver().openOutputStream(uri)) {
+            if (openOutputStream == null) {
+                throw new IOException("cannot write the file");
             }
+            Diagnostics.write(this, openOutputStream);
+            v0 = null;
         } catch (IOException | RuntimeException e) {
-            valueOf = String.valueOf(e.getMessage());
+            v0 = String.valueOf(e.getMessage());
         }
-        if (openOutputStream == null) {
-            throw new IOException("cannot write the file");
-        }
-        Diagnostics.write(this, openOutputStream);
-        if (openOutputStream != null) {
-            openOutputStream.close();
-        }
-        valueOf = null;
+        final String valueOf = v0;
         runOnUiThread(new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.OptionsActivity$$ExternalSyntheticLambda7
             @Override // java.lang.Runnable
             public final void run() {

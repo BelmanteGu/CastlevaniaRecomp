@@ -8,6 +8,7 @@
 // moves an app's threads between cpusets). 3: the game's main thread on the fastest cluster, the replay thread on the
 // middle ones (Castlevania's default). Unset: 0 (the scheduler decides, as before), 3 for Castlevania.
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -194,15 +195,31 @@ void frame_thread_tick(int role) {
     r.wall_from = now, r.cpu_from = cpu_ns;
 }
 
+namespace {
+// The last present intervals, for the Android launcher's FPS overlay (frame_history).
+constexpr size_t kHistory = 64;
+float g_hist[kHistory];
+std::atomic<uint64_t> g_presented{0};
+}  // namespace
+
+size_t frame_history(float* out, size_t max, uint64_t& count) {
+    count = g_presented.load();
+    size_t n = std::min<size_t>({max, kHistory, size_t(count ? count - 1 : 0)});
+    for (size_t i = 0; i < n; i++) out[i] = g_hist[(count - n + i) % kHistory];  // oldest first
+    return n;
+}
+
 void frame_presented() {
     frame_thread_tick(0);
     static uint64_t last = 0, n = 0, bins[7] = {};
     uint64_t now = monotonic_ns();
     if (last) {
         double ms = double(now - last) / 1e6;
+        g_hist[g_presented.load() % kHistory] = float(ms);
         bins[ms < 14 ? 0 : ms < 19 ? 1 : ms < 25 ? 2 : ms < 31 ? 3 : ms < 36 ? 4 : ms < 50 ? 5 : 6]++;
     }
     last = now;
+    g_presented.fetch_add(1);
     if (++n % 600) return;
     log("present intervals over 600: <14 ms %llu, 14-19 %llu, 19-25 %llu, 25-31 %llu, 31-36 %llu, 36-50 %llu, "
         "more %llu",

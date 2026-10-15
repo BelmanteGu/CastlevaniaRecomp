@@ -44,92 +44,30 @@ public final class ErrorModel {
         Code decompiled incorrectly, please refer to instructions dump.
         To view partially-correct add '--show-bad-code' argument
     */
-    static io.github.belmantegu.logrelay.ErrorModel fallback(int r11, java.lang.String r12) {
-        /*
-            r0 = 1
-            if (r11 != 0) goto L8
-            java.lang.String r1 = "no_connection"
-        L5:
-            r8 = r0
-            r6 = r1
-            goto L4f
-        L8:
-            r1 = 400(0x190, float:5.6E-43)
-            java.lang.String r2 = "refused_no_reason"
-            r3 = 0
-            if (r11 != r1) goto L1d
-            boolean r0 = r12.isEmpty()
-            if (r0 == 0) goto L17
-        L15:
-            r1 = r2
-            goto L1a
-        L17:
-            java.lang.String r0 = "bad_request"
-        L19:
-            r1 = r0
-        L1a:
-            r6 = r1
-            r8 = r3
-            goto L4f
-        L1d:
-            r1 = 401(0x191, float:5.62E-43)
-            if (r11 == r1) goto L45
-            r1 = 403(0x193, float:5.65E-43)
-            if (r11 != r1) goto L26
-            goto L45
-        L26:
-            r1 = 404(0x194, float:5.66E-43)
-            if (r11 != r1) goto L2d
-            java.lang.String r1 = "not_found"
-            goto L1a
-        L2d:
-            r1 = 413(0x19d, float:5.79E-43)
-            if (r11 != r1) goto L34
-            java.lang.String r1 = "too_large"
-            goto L1a
-        L34:
-            r1 = 429(0x1ad, float:6.01E-43)
-            if (r11 != r1) goto L3b
-            java.lang.String r1 = "rate_limited"
-            goto L5
-        L3b:
-            r1 = 500(0x1f4, float:7.0E-43)
-            if (r11 < r1) goto L42
-            java.lang.String r1 = "server_error"
-            goto L5
-        L42:
-            java.lang.String r1 = "unexpected_status"
-            goto L1a
-        L45:
-            boolean r0 = r12.isEmpty()
-            if (r0 == 0) goto L4c
-            goto L15
-        L4c:
-            java.lang.String r0 = "forbidden"
-            goto L19
-        L4f:
-            io.github.belmantegu.logrelay.ErrorModel r0 = new io.github.belmantegu.logrelay.ErrorModel
-            boolean r12 = r12.isEmpty()
-            if (r12 == 0) goto L5a
-            java.lang.String r12 = " (empty body)"
-            goto L5c
-        L5a:
-            java.lang.String r12 = ""
-        L5c:
-            java.lang.StringBuilder r1 = new java.lang.StringBuilder
-            java.lang.String r2 = "HTTP "
-            r1.<init>(r2)
-            r1.append(r11)
-            r1.append(r12)
-            java.lang.String r7 = r1.toString()
-            r9 = -1
-            r10 = 0
-            r4 = r0
-            r5 = r11
-            r4.<init>(r5, r6, r7, r8, r9, r10)
-            return r0
-        */
-        throw new UnsupportedOperationException("Method not decompiled: io.github.belmantegu.logrelay.ErrorModel.fallback(int, java.lang.String):io.github.belmantegu.logrelay.ErrorModel");
+    static ErrorModel fallback(int i, String str) {
+        String code;
+        boolean retry = false;
+        if (i == 0) {
+            code = "no_connection";
+            retry = true;
+        } else if (i == 400) {
+            code = str.isEmpty() ? "refused_no_reason" : "bad_request";
+        } else if (i == 401 || i == 403) {
+            code = str.isEmpty() ? "refused_no_reason" : "forbidden";
+        } else if (i == 404) {
+            code = "not_found";
+        } else if (i == 413) {
+            code = "too_large";
+        } else if (i == 429) {
+            code = "rate_limited";
+            retry = true;
+        } else if (i >= 500) {
+            code = "server_error";
+            retry = true;
+        } else {
+            code = "unexpected_status";
+        }
+        return new ErrorModel(i, code, "HTTP " + i + (str.isEmpty() ? " (empty body)" : ""), retry, -1, null);
     }
 
     private static String str(String str, String str2) {

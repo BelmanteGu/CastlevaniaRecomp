@@ -73,7 +73,7 @@ public final class DsDialog {
         String[] strArr3 = strArr;
         DsKit kit = Ds.kit(activity);
         GameTheme gameTheme = kit.theme;
-        final Dialog dialog = new Dialog(activity, R.style.Theme.Translucent.NoTitleBar);
+        final Dialog dialog = new Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar);
         Window window = dialog.getWindow();
         int i2 = -1;
         if (window != null) {

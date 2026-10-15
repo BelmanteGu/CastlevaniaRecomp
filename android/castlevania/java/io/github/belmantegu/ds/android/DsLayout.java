@@ -157,12 +157,33 @@ public final class DsLayout {
                 Code decompiled incorrectly, please refer to instructions dump.
                 To view partially-correct add '--show-bad-code' argument
             */
-            protected void onDraw(android.graphics.Canvas r22) {
-                /*
-                    Method dump skipped, instructions count: 270
-                    To view this dump add '--comments-level debug' option
-                */
-                throw new UnsupportedOperationException("Method not decompiled: io.github.belmantegu.ds.android.DsLayout.SideNav.Item.onDraw(android.graphics.Canvas):void");
+            protected void onDraw(Canvas canvas) {
+                GameTheme t = SideNav.this.kit.theme;
+                boolean on = this.index == SideNav.this.active;
+                float w = getWidth();
+                float h = getHeight();
+                float r = SideNav.this.kit.px(t.rMd);
+                if (on) {
+                    this.paint.setStyle(Paint.Style.FILL);
+                    this.paint.setColor(t.surface2);
+                    canvas.drawRoundRect(0.0f, 0.0f, w, h, r, r, this.paint);
+                    if (SideNav.this.focused) {
+                        float sw = Math.max(2.0f, SideNav.this.kit.cq * 0.28f);
+                        this.paint.setStyle(Paint.Style.STROKE);
+                        this.paint.setStrokeWidth(sw);
+                        this.paint.setColor(t.focus);
+                        float in = sw / 2.0f;
+                        canvas.drawRoundRect(in, in, w - in, h - in, r, r, this.paint);
+                    }
+                }
+                float pad = SideNav.this.kit.px(0.9f);
+                float icon = SideNav.this.kit.px(2.4f);
+                float cy = h / 2.0f;
+                SideNav.this.kit.drawIcon(canvas, this.icon, on ? t.accent : t.dim, pad + (icon / 2.0f), cy, icon);
+                Paint tp = SideNav.this.kit.textPaint(SideNav.this.kit.ui, 1.8f, on ? t.fg : t.dim);
+                float x = icon + pad + SideNav.this.kit.px(1.1f);
+                DsKit.fit(tp, this.label, (w - x) - (pad * 0.6f));
+                canvas.drawText(this.label, x, DsKit.baseline(tp, cy), tp);
             }
         }
     }

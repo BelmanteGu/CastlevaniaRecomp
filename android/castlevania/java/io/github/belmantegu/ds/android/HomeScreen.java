@@ -136,14 +136,15 @@ public final class HomeScreen extends FrameLayout {
         }
         LinearLayout linearLayout2 = new LinearLayout(context);
         linearLayout2.setOrientation(1);
-        final int i = 0;
+        int i = 0;
         while (i < homeSpec.menu.size()) {
+            final int idx = i;
             MenuEntry menuEntry = homeSpec.menu.get(i);
             DsHome.MenuItem menuItem = new DsHome.MenuItem(this.ds, menuEntry.icon, menuEntry.label, menuEntry.hint, false, false);
             menuItem.setOnClickListener(new View.OnClickListener() { // from class: io.github.belmantegu.ds.android.HomeScreen$$ExternalSyntheticLambda0
                 @Override // android.view.View.OnClickListener
                 public final void onClick(View view) {
-                    HomeScreen.this.m61lambda$new$0$iogithubbelmantegudsandroidHomeScreen(i, listener, view);
+                    HomeScreen.this.m61lambda$new$0$iogithubbelmantegudsandroidHomeScreen(idx, listener, view);
                 }
             });
             linearLayout2.addView(menuItem, new LinearLayout.LayoutParams(-1, hit));
@@ -189,7 +190,7 @@ public final class HomeScreen extends FrameLayout {
         actionButton.setOnClickListener(new View.OnClickListener() { // from class: io.github.belmantegu.ds.android.HomeScreen$$ExternalSyntheticLambda1
             @Override // android.view.View.OnClickListener
             public final void onClick(View view) {
-                HomeScreen.Listener.this.onImport();
+                listener.onImport();
             }
         });
         DsHome.ActionButton actionButton2 = new DsHome.ActionButton(this.ds, DsSize.M, "about", homeSpec.detailsLabel, false);
@@ -197,7 +198,7 @@ public final class HomeScreen extends FrameLayout {
         actionButton2.setOnClickListener(new View.OnClickListener() { // from class: io.github.belmantegu.ds.android.HomeScreen$$ExternalSyntheticLambda2
             @Override // android.view.View.OnClickListener
             public final void onClick(View view) {
-                HomeScreen.Listener.this.onDetails();
+                listener.onDetails();
             }
         });
         dsNotice.addAction(actionButton);
