@@ -76,7 +76,7 @@ foreach(mod main sdk)
         # armv8.2-a+crypto: cpu.h's AES/SHA paths need __ARM_FEATURE_AES/SHA2 (the NDK default armv8-a has neither).
         target_compile_options(game_${mod} PRIVATE -O2 -fPIC -fvisibility=hidden -fno-semantic-interposition
                                -march=armv8.2-a+crypto)
-    elseif(APPLE)
+    elseif(APPLE OR UNIX)
         target_compile_options(game_${mod} PRIVATE -O2 -fvisibility=hidden)
     endif()
 endforeach()
@@ -195,6 +195,19 @@ elseif(APPLE)
     target_compile_options(${NX_GAME} PRIVATE -fvisibility=hidden)
     # The executable loads near 0x1_0000_0000, below the guest ranges (0x40_0000_0000 and up). The game runs on its
     # own thread with a 64 MiB stack (platform_mac.cpp), so the main thread's stack size does not matter.
+elseif(UNIX)
+    # Linux desktop: SDL3 (window, input, audio; private/third_party/SDL3/install, or SDL3_DIR), the system Vulkan
+    # loader (loaded at run time) and the Vulkan-Headers release tools/gen_vk.py generated from (distribution headers
+    # are older: vk_gen.h names commands they lack).
+    find_package(SDL3 REQUIRED CONFIG HINTS "${CMAKE_SOURCE_DIR}/private/third_party/SDL3/install")
+    set(NX_VULKAN_INCLUDE "${CMAKE_SOURCE_DIR}/private/third_party/Vulkan-Headers-1.4.357/include" CACHE PATH
+        "Vulkan-Headers include directory (1.4.357)")
+    add_executable(${NX_GAME} ${NX_RUNTIME_SOURCES} runtime/src/platform_linux.cpp runtime/src/memguard_linux.cpp)
+    target_include_directories(${NX_GAME} PRIVATE runtime/include runtime/src "${NX_GAME_DIR}" "${NX_VULKAN_INCLUDE}")
+    target_link_libraries(${NX_GAME} PRIVATE game_main game_sdk SDL3::SDL3 pthread dl)
+    target_compile_options(${NX_GAME} PRIVATE -fvisibility=hidden)
+    # The SDL3 we built lives next to the build: find it at run time without LD_LIBRARY_PATH.
+    set_target_properties(${NX_GAME} PROPERTIES BUILD_RPATH "${CMAKE_SOURCE_DIR}/private/third_party/SDL3/install/lib")
 else()
     add_executable(${NX_GAME} ${NX_RUNTIME_SOURCES} runtime/src/platform_win.cpp runtime/src/memguard_win.cpp)
     target_include_directories(${NX_GAME} PRIVATE runtime/include runtime/src "${NX_GAME_DIR}" "${NX_VULKAN_SDK}/Include")
