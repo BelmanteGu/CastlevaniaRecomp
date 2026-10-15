@@ -98,8 +98,34 @@ void extractor_fail(CPU& c) {
     c.x[0] = 1;  // not movie::Status_Success
 }
 
+// Every virtual of the stand-in Extractor: fails (x0 = 1, not movie::Status_Success).
+void extractor_virtual_fail(CPU& c) { c.x[0] = 1; }
+
+// movie::Extractor::Extractor(ContainerType): libmovie lives in subsdk0, which this build does not load, so the
+// constructor was a missing import that left the 16-byte object (Unity's allocation, main+0x126e4d0) without a
+// vtable; Unity then calls its SetDataSource (vtable+0x78, main+0x126e53c) and jumped to garbage ("FATAL: call to
+// 317373, lr main+126e540" right after New Game, when the Prologue clip opens). The object gets a vtable whose every
+// entry fails: Unity sees the data source fail, never asks for tracks and makes no Decoder; the managed side is
+// told the clip played by the VideoController.Update hook above.
+void extractor_ctor(CPU& c) {
+    static const uint64_t vtable = [] {
+        constexpr int kSlots = 64;
+        uint64_t fail = hle_address_or("castlevania_movie_extractor_virtual", extractor_virtual_fail);
+        uint64_t t = kernel_alloc(kSlots * 8);
+        for (int k = 0; k < kSlots; k++) st<uint64_t>(t + k * 8, fail);
+        return t;
+    }();
+    log("video stub: movie::Extractor %llx constructed with failing virtuals (libmovie not loaded)",
+        (unsigned long long)c.x[0]);
+    if (c.x[0]) {
+        st<uint64_t>(c.x[0], vtable);
+        st<uint64_t>(c.x[0] + 8, 0);
+    }
+}
+
 }  // namespace
 
+NX_HLE("_ZN5movie9ExtractorC1ENS_13ContainerTypeE", extractor_ctor);
 NX_HLE("_ZN5movie9Extractor13GetTrackCountEPi", extractor_fail);
 NX_HLE("_ZN5movie9Extractor21GetTrackConfigurationEiPNS_9MediaDataE", extractor_fail);
 

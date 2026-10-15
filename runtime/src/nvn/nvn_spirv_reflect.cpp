@@ -110,6 +110,10 @@ bool set_separate_handle(NvnMeaning& m, uint32_t slots, uint32_t offsets) {
     int cb0 = int(slots & 0xFFFF), cb1 = int(slots >> 16) - 1;
     int w0 = int(offsets & 0x3FFF), w1 = int((offsets >> 14) & 0x3FFF), type = int(offsets >> 28);
     if (type != 1 || cb0 != 2 || cb1 != 2) return false;
+    // The pair comes in the order the shader ORs the two words, which says nothing about which is which (OR is
+    // commutative): Unity's VFX particle shaders read the sampler first (fp_t_cb196610_1017015A = words 346, 92).
+    // Rejected, they sampled handle 0 and drew solid red quads on the title. The word ranges tell them apart.
+    if (w0 >= 346 && w1 < 346) std::swap(w0, w1);
     if (w0 < 90 || (w0 - 90) % 2 || (w0 - 90) / 2 >= 128 || w1 < 346 || (w1 - 346) % 2 || (w1 - 346) / 2 >= 32)
         return false;
     m.default_bank = false;
