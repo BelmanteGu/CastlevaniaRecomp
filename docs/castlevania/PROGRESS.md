@@ -37,6 +37,17 @@ Dates are 2026. Commit ids are in the `SwitchGamesRecomp` repository, branch `an
   CoD2 project.
 - A new APK with widescreen, FSR and FXAA on by default on Android; not installed yet (phone disconnected).
 
+## 14/10: the code is lost
+- The two `SwitchGamesRecomp` branches were never pushed. Survived: the data pack, the newest APK, this log, the sister
+  repositories. Rebuild in BelmanteGu/CastlevaniaRecomp, on Linux.
+
+## 15/10: rebuilt, beyond the original
+- Demo on Linux: title over Notre-Dame, menu, loading, bats fixed (texture-array layers), video skipped.
+- Full game (the user's dump + update 1.1.0) on Linux: the 3D boat cutscene and the dialogue, ~50 fps, with the game's
+  own exception handlers (landing pads).
+- Android APK of the full game with an on-device NSP + keys importer (not yet run on the phone).
+- Day by day, with commit ids: [../../PROGRESS.md](../../PROGRESS.md).
+
 ## Method that worked
 1. Make the symptom a number (a counter, a health report, a snapshot) before theorising.
 2. A table "what is right vs what is wrong" and one decisive test per hypothesis, written before running.
