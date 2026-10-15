@@ -399,6 +399,8 @@ class IntOps:
 
     def i_rbit(self, f, i, ops):
         d = self.regop(i, ops[0])
+        if not d.gp:  # rbit v0.8b/16b: bit-reverse each byte
+            return self.v_un(i, ops, "uint8_t(nx::rbit32(a) >> 24)")
         return d.w(f"nx::rbit{d.bits}({self.regop(i, ops[1]).r()})")
 
     def i_rev(self, f, i, ops):

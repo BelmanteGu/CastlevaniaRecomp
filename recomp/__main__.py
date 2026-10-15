@@ -12,6 +12,7 @@ import argparse
 import contextlib
 import io
 import os
+import sys
 import time
 
 from . import analysis, emit, nso
@@ -47,6 +48,8 @@ def main():
     ap.add_argument("--name", default="main")
     ap.add_argument("--base", default="0x4000000000")
     ap.add_argument("--only", nargs="*", default=None, help="only these function addresses (debug)")
+    ap.add_argument("--hook-wrap", nargs="*", default=[], help="functions whose body becomes <fn>_orig, called by the "
+                    "game's nx_hook_<fn> (games/<game>/*.cpp)")
     args = ap.parse_args()
     base = int(args.base, 0)
     name = args.name
@@ -58,6 +61,10 @@ def main():
 
     os.makedirs(args.out, exist_ok=True)
     e = emit.Emitter(an, prefix=name)
+    e.hook_wraps = {int(x, 16) for x in args.hook_wrap}
+    missing = e.hook_wraps - e.entries
+    if missing:
+        sys.exit(f"--hook-wrap: not a function start: {', '.join(hex(a) for a in sorted(missing))}")
     funcs = an.functions
     if args.only:
         want = {int(x, 16) for x in args.only}
@@ -69,6 +76,8 @@ def main():
         h.write(f"#pragma once\n#include <nx/cpu.h>\n\n#undef NXB\n#define NXB (NX_BASE + {base - REF_BASE:#x}ull)\n\n")
         for f in an.functions:
             h.write(f"void {e.fn(f.start)}(nx::CPU& c);\n")
+            if f.start in e.hook_wraps:
+                h.write(f"void {e.fn(f.start)}_orig(nx::CPU& c);\n")
 
     files = []
     cur, cur_n = [], 0

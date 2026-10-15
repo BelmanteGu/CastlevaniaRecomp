@@ -117,9 +117,10 @@ from .emit_int import IntOps  # noqa: E402
 from .emit_fp import FpOps  # noqa: E402
 from .emit_neon import NeonOps  # noqa: E402
 from .emit_neon_wide import NeonWideOps  # noqa: E402
+from .emit_sat import SatOps  # noqa: E402
 
 
-class Emitter(ExtOps, VecLdSt, IntOps, FpOps, NeonOps, NeonWideOps):
+class Emitter(ExtOps, VecLdSt, IntOps, FpOps, NeonOps, NeonWideOps, SatOps):
     def __init__(self, an, prefix="sub"):
         self.an = an
         self.m = an.module
@@ -133,6 +134,9 @@ class Emitter(ExtOps, VecLdSt, IntOps, FpOps, NeonOps, NeonWideOps):
         # NX_HOOKS=0xADDR,...: those functions first ask the game (nx_game_hook, games/<game>/game.cpp) and return when it
         # answers true: the way to replace a function of the module itself (e.g. one that needs a library not loaded).
         self.hooks = {int(x, 16) for x in os.environ.get("NX_HOOKS", "").split(",") if x}
+        # --hook-wrap ADDR...: the body is emitted as <fn>_orig and <fn> only calls nx_hook_<fn> (games/<game>), which
+        # decides whether and how to run the original (a host try around it, arguments rewritten, the result replaced).
+        self.hook_wraps = set()
         self.unhandled = collections.Counter()
         self.handled = 0
 
@@ -254,7 +258,13 @@ class Emitter(ExtOps, VecLdSt, IntOps, FpOps, NeonOps, NeonWideOps):
                 stmt += f" nx::trace_sp(c, {B} + {a:#x}ull);"
             body.append((a, f"{stmt} // {i.mnemonic} {i.op_str}"))
             last_term = i.mnemonic in ("b", "br", "ret", "udf", "brk") or stmt.endswith("return; }")
-        out = [f"void {self.fn(f.start)}(nx::CPU& NX_RESTRICT c) {{"]
+        wrap = []
+        name = self.fn(f.start)
+        if f.start in self.hook_wraps:
+            wrap = [f"void nx_hook_{name}(nx::CPU& c);",
+                    f"void {name}(nx::CPU& NX_RESTRICT c) {{ nx_hook_{name}(c); }}", ""]
+            name += "_orig"
+        out = wrap + [f"void {name}(nx::CPU& NX_RESTRICT c) {{"]
         if f.start in self.hooks:
             out.append("    bool nx_game_hook(unsigned long long, nx::CPU&);")
             out.append(f"    if (nx_game_hook({B} + {f.start:#x}ull, c)) return;")
@@ -320,8 +330,10 @@ class Emitter(ExtOps, VecLdSt, IntOps, FpOps, NeonOps, NeonWideOps):
     def i_br(self, f, i, ops, jt):
         r = self.regop(i, ops[0])
         if i.address in jt:
-            cases = " ".join(f"case {B} + {t:#x}ull: goto L_{t:X};" for t in jt[i.address])
-            for t in jt[i.address]:
+            # A target in another function (IL2CPP shares case blocks) has no label here: it goes to the default.
+            inside = [t for t in jt[i.address] if f.start <= t < f.end]
+            cases = " ".join(f"case {B} + {t:#x}ull: goto L_{t:X};" for t in inside)
+            for t in inside:
                 self.labels.add(t)
             return f"switch ({r.r()}) {{ {cases} default: nx::call(c, {r.r()}); return; }}"
         return f"{{ nx::call(c, {r.r()}); return; }}"

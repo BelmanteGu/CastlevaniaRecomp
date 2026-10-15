@@ -452,6 +452,24 @@ inline T sat(int64_t v) {
     return T(v);
 }
 
+// SQSHL/SQRSHL of one signed lane by a signed shift (the low byte of the shift register, or an immediate): left
+// shifts saturate, right shifts are arithmetic (SQRSHL rounds them). Works for 64-bit lanes without 128-bit math.
+template <typename T>
+inline T sqshl(int64_t a, int sh, bool round = false) {
+    constexpr int bits = int(sizeof(T) * 8);
+    constexpr int64_t lo = std::numeric_limits<T>::min(), hi = std::numeric_limits<T>::max();
+    if (sh >= 0) {
+        if (a == 0) return 0;
+        if (sh >= bits) return a < 0 ? T(lo) : T(hi);
+        if (a > (hi >> sh)) return T(hi);
+        if (a < (lo >> sh)) return T(lo);
+        return T(int64_t(uint64_t(a) << sh));
+    }
+    int r = -sh;
+    if (round) return r >= bits ? T(0) : T((a >> r) + ((a >> (r - 1)) & 1));
+    return r >= bits ? T(a < 0 ? -1 : 0) : T(a >> r);
+}
+
 // ---- crypto extension (AES, SHA-1, SHA-256, PMULL.1Q) ----------------------------------------------------------
 // Used by the SDK (nn::crypto, ssl, fs). Hosts with the same instructions (arm64 built with +aes/+sha2) use them;
 // everywhere else, or with NX_SOFT_CRYPTO, the ARM pseudocode below. Only instantiated by modules that need it.

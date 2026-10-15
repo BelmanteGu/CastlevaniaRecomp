@@ -137,6 +137,7 @@ def parse(m):
         if lsda_enc != DW_EH_PE_omit:
             _, q = _uleb(b, q)
             lsda, q = _read(b, q, lsda_enc)
-        fdes.append(Fde(start, size, lsda, pers))
+        if size:  # size 0: a folded function (identical code elsewhere); as a bound it made a function call itself
+            fdes.append(Fde(start, size, lsda, pers))
     fdes.sort(key=lambda f: f.start)
     return fdes
