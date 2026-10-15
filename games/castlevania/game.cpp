@@ -56,12 +56,7 @@ void game::first_frame() {}
 
 }  // namespace nx
 
-void main_00558490_orig(nx::CPU& c);
 void main_00D37234_orig(nx::CPU& c);
-
-// Runtime::Invoke(method, obj, params, Il2CppException** exc) (il2cpp_runtime_invoke): managed exceptions
-// (managed_exceptions.cpp, still to rebuild) are caught around it.
-void nx_hook_main_00558490(nx::CPU& c) { main_00558490_orig(c); }
 
 // The Unity-Switch player's display size table (1280x720 / 1920x1080): NX_DISPLAY_RES (display_size.cpp, still to
 // rebuild) answers another size here.

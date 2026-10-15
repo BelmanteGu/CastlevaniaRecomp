@@ -19,6 +19,8 @@
 #include <string>
 #include <vector>
 
+#include <nx/game.h>
+
 #include "nvn.h"
 #include "nvn_shaders.h"
 #include "platform.h"
@@ -114,6 +116,32 @@ void UpdateUniformBuffer(CPU& c) {  // the data is copied now: the game's buffer
     cmd.a[0] = c.x[1], cmd.a[1] = c.x[2], cmd.a[2] = c.x[3];
     size_t n = size_t(c.x[4]);
     record(c.x[0], cmd, reinterpret_cast<const void*>(c.x[5]), n);
+}
+
+// CopyBufferToBuffer(cmd, src, dst, size, flags): Unity writes its dynamic geometry (UI, TextMeshPro text, sprites)
+// into a CPU staging ring and copies it into the real vertex/index buffer with this. It was a logging stub: every
+// buffer that changes per frame kept its first contents and all 2D came out wrong (castlevania-recomp-log
+// copybuffer-0610.md). The source is read now, at record time (the CPU rewrites the ring afterwards), and replayed as
+// an ordered write like UpdateUniformBuffer. Castlevania only; NX_CASTLEVANIA_BUFFER_COPY=0 turns it off. A source
+// written by the GPU (compute) would be copied with stale contents.
+void CopyBufferToBuffer(CPU& c) {
+    static const bool on = [] {
+        const char* e = std::getenv("NX_CASTLEVANIA_BUFFER_COPY");
+        return std::strcmp(game::kInfo.id, "castlevania") == 0 && !(e && e[0] == '0');
+    }();
+    uint64_t src = c.x[1], dst = c.x[2], size = c.x[3];
+    static std::atomic<uint64_t> skipped{0};
+    uint64_t off = 0;
+    MemoryPool* pool = on && size && size <= (16ull << 20) ? pool_at_gpu(src, &off) : nullptr;
+    if (!pool) {
+        if (skipped++ < 5)
+            log("nvn: CopyBufferToBuffer %llx -> %llx (%llu bytes) not copied%s", (unsigned long long)src,
+                (unsigned long long)dst, (unsigned long long)size, on ? ": source in no pool" : "");
+        return;
+    }
+    Cmd cmd{Cmd::UpdateUniformBuffer};
+    cmd.a[0] = dst, cmd.a[1] = size, cmd.a[2] = 0;
+    record(c.x[0], cmd, reinterpret_cast<const void*>(pool_host(*pool, off)), size_t(size));
 }
 
 // ---- state objects ------------------------------------------------------------------------------------------------
@@ -307,6 +335,7 @@ NX_HLE("nvnCommandBufferBindVertexBuffer", BindVertexBuffer);
 NX_HLE("nvnCommandBufferSetTexturePool", SetTexturePool);
 NX_HLE("nvnCommandBufferSetSamplerPool", SetSamplerPool);
 NX_HLE("nvnCommandBufferUpdateUniformBuffer", UpdateUniformBuffer);
+NX_HLE("nvnCommandBufferCopyBufferToBuffer", CopyBufferToBuffer);
 NX_HLE("nvnCommandBufferBindVertexAttribState", BindVertexAttribState);
 NX_HLE("nvnCommandBufferBindVertexStreamState", BindVertexStreamState);
 NX_HLE("nvnCommandBufferBindBlendState", BindBlendState);
