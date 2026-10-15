@@ -124,6 +124,19 @@ card ("Iniciar"), 60 s without a crash, no managed exception. Not yet driven pas
   <a href="docs/castlevania/studies/bats-1510.md">bats-1510.md</a>.</em>
 </p>
 
+<p align="center">
+  <img src="docs/media/rebuild/full-01-menu.jpg" alt="Full game menu" width="290">
+  <img src="docs/media/rebuild/full-02-boat-cutscene-3d.jpg" alt="Boat cutscene in 3D" width="290">
+  <img src="docs/media/rebuild/full-03-dialogue-rose.jpg" alt="Dialogue" width="290">
+  <br>
+  <em>15/10, the FULL GAME (the user's own dump, base + update 1.1.0) on Linux: menu, then the in-engine 3D cutscene on
+  the boat (Paris on fire, the water) and the Trevor/Rose dialogue, at ~50 fps. Two fixes got it there: the game's own
+  catch/finally now run (recompiler <code>--landing-pads</code> + the SDK's unwinder: the NullReferenceExceptions are
+  caught where the game catches them), and module regions run up to the next segment (the full game's .text is not a
+  page multiple: <code>nn::ro::GetExceptionInfo</code> aborted at the first throw). Whole run:
+  <a href="docs/media/rebuild/full-00-run-sheet.jpg">contact sheet</a>.</em>
+</p>
+
 ## Evolution in pictures (original port)
 
 ### 1. First frames (PC)

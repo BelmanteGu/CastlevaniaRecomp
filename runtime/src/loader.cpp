@@ -222,8 +222,12 @@ void load_modules(const ModuleInfo* const* mods, size_t count, const std::string
         if (!f) fatal("missing %s (run tools/nso2bin.py)", path.c_str());
         f.read(reinterpret_cast<char*>(mi->base), std::streamsize(image));
         if (uint64_t(f.gcount()) != image) fatal("%s: expected %llx bytes", path.c_str(), (unsigned long long)image);
-        vm_set(mi->base + mi->text, mi->text_size, kMemCode, 5);
-        vm_set(mi->base + mi->ro, mi->ro_size, kMemCode, 1);
+        // Each segment's region runs up to the next segment's start, as Horizon maps them (whole pages). With the
+        // NSO's own sizes, a real NSO whose .text is not a page multiple (the full Castlevania: 0x5133368) left a hole
+        // before .rodata, and nn::ro::GetExceptionInfo, which walks the module's regions with svcQueryMemory, aborted at
+        // the game's first C++ throw (castlevania-recomp-log abort-0610.md).
+        vm_set(mi->base + mi->text, std::max<uint64_t>(mi->text_size, mi->ro - mi->text), kMemCode, 5);
+        vm_set(mi->base + mi->ro, std::max<uint64_t>(mi->ro_size, mi->data - mi->ro), kMemCode, 1);
         vm_set(mi->base + mi->data, size - mi->data, kMemCodeData, 3);
 
         LoadedModule lm{mi, mi->base, size, new Fn[mi->text_size / 4]()};
