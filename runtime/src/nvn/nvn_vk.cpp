@@ -280,6 +280,14 @@ bool make_surface() {
                   : offered(VK_FORMAT_R8G8B8A8_UNORM) ? VK_FORMAT_R8G8B8A8_UNORM
                   : n                                  ? formats[0].format
                                                        : VK_FORMAT_B8G8R8A8_UNORM;
+    // Castlevania's window textures are RGBA8_SRGB: blitted into a UNORM swapchain the bytes stay encoded and the image
+    // came out as ref^2.2 (far too dark). An sRGB swapchain keeps the picture. NX_SC_SRGB=0/1 forces it off/on.
+    const char* srgb_env = std::getenv("NX_SC_SRGB");
+    bool srgb = srgb_env ? srgb_env[0] != '0' : std::strcmp(game::kInfo.id, "castlevania") == 0;
+    if (srgb)
+        g_sc_format = offered(VK_FORMAT_B8G8R8A8_SRGB)   ? VK_FORMAT_B8G8R8A8_SRGB
+                      : offered(VK_FORMAT_R8G8B8A8_SRGB) ? VK_FORMAT_R8G8B8A8_SRGB
+                                                          : g_sc_format;
     log("nvn/vk: surface: %u formats offered, swapchain format %d", n, int(g_sc_format));
     return true;
 }
@@ -554,13 +562,19 @@ void gpu_submit(const std::vector<std::shared_ptr<CmdList>>& lists, std::shared_
     size_t split_after = gpu_profile_on() || zero_draws_on() ? SIZE_MAX : frame_plan_split(lists);
     uint64_t t0 = plat::monotonic_ns();
     const FrameTimes f0 = frame_times();
-    Targets st;
+    // Render targets persist between submits on the hardware: Unity (Castlevania) sets them in one submit and draws in
+    // the next; starting each submit with none dropped those draws. Other games start fresh, as before;
+    // NX_TARGETS_FRESH=1 restores that for Castlevania too.
+    static const bool persist = std::strcmp(game::kInfo.id, "castlevania") == 0 && !std::getenv("NX_TARGETS_FRESH");
+    static Targets last;
+    Targets st = persist ? last : Targets{};
     for (size_t k = 0; k < lists.size(); k++) {
         replay_list(g_cb, st, *lists[k], 0);
         // After the last list with a dispatch, unless nothing follows it (replay_list may have split inside a list).
         g_cb = k == split_after && k + 1 < lists.size() ? frame_split(g_cb) : frame_cb(g_cb);
     }
     draw_end_rendering(g_cb);
+    if (persist) last = st;
     const FrameTimes f1 = frame_times();  // the first part's submit and ring waits are not replay time
     g_timing.submits++;
     g_timing.replay_ns += plat::monotonic_ns() - t0 - (f1.encode_ns - f0.encode_ns) - (f1.fence_ns - f0.fence_ns);

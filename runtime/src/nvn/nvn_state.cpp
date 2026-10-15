@@ -51,6 +51,10 @@ void log_state(const char* what, const T& s) {
 // ---- shaders and resources --------------------------------------------------------------------------------------
 
 void BindProgram(CPU& c) {
+    // A null program for stages without vertex (1) or fragment (16) only unbinds those stages on NVN; replayed as a
+    // program it cleared the real one. Unity binds null to tessellation/geometry/compute after every program bind (10%
+    // of Castlevania's draws had no program).
+    if (c.x[1] == 0 && !(c.x[2] & 0x11)) return;
     Cmd cmd{Cmd::BindProgram};
     cmd.a[0] = c.x[1];
     cmd.mask = uint32_t(c.x[2]);

@@ -15,6 +15,8 @@
 #include <deque>
 #include <map>
 
+#include <nx/game.h>
+
 #include "nvn.h"
 #include "nvn_shaders.h"
 
@@ -36,12 +38,27 @@ struct CommandBuffer : Object {
     uint64_t command_base = 0, control_base = 0;  // usage before this recording
     uint64_t command_memory = 0;                  // the memory added last: its GPU address (see AddCommandMemory)
     uint64_t command_pool = 0;                    // its NVNmemoryPool*
+    uint64_t command_virt = 0;                    // usage without the clamp: the region key (see virtual_usage)
 };
 
 constexpr uint64_t kCommandBytes = 16, kControlBytes = 4;  // per recorded command
 
 uint64_t used(uint64_t size, uint64_t base, size_t cmds, uint64_t per) {
     return std::min(base + cmds * per, size > 64 ? size - 64 : 0);
+}
+
+// Unity (Castlevania) registers SetMemoryCallback and records far more than the memory it adds: the clamped estimate
+// saturated at size-64, every later list of that command buffer got the same region and erased the one before it (77% of
+// submitted handles unknown, the title's background never drawn; castlevania-recomp-log black-render-0610.md). The
+// region key is then a usage that grows without the clamp; a list past the end of the memory gets no region (nothing to
+// overlap) and AddCommandMemory starts over. memory_query still answers the clamped values. Default on for Castlevania;
+// NX_CMD_ESTIMATE_OLD=1 the old rule, NX_CMD_ESTIMATE_NEW=1 on for another game.
+bool virtual_usage() {
+    static const bool on = [] {
+        if (std::getenv("NX_CMD_ESTIMATE_OLD")) return false;
+        return std::getenv("NX_CMD_ESTIMATE_NEW") != nullptr || std::strcmp(game::kInfo.id, "castlevania") == 0;
+    }();
+    return on;
 }
 
 // A handle lives as long as its command memory: on the GPU a list is valid until the game records over the memory it
@@ -86,6 +103,8 @@ std::atomic<uint64_t> g_next_handle{1};
 // while Mario was in a course for 3 minutes, were gone on the way back: the map lavender with black wedges for good
 // (DEBUG-2 #77, #91). Now it counts live lists (g_handles) and stale queue entries are compacted away.
 // NX_HANDLES_OLD=1: the old count. NX_KEEP_HANDLES=<n>: the limit (to reproduce it quickly).
+// Castlevania keeps 8192: Unity records every list again each frame and submits it once, the overlap rule has no region
+// to drop them by (virtual_usage), and keeping 2^18 grew the host heap to 9 GB in 150 s (memory-0610.md).
 bool handles_old() {
     static const bool on = std::getenv("NX_HANDLES_OLD") != nullptr;
     return on;
@@ -93,7 +112,8 @@ bool handles_old() {
 size_t keep_handles() {
     static const size_t n = [] {
         const char* e = std::getenv("NX_KEEP_HANDLES");
-        return e ? size_t(std::strtoull(e, nullptr, 0)) : kKeepHandles;
+        if (e) return size_t(std::strtoull(e, nullptr, 0));
+        return std::strcmp(game::kInfo.id, "castlevania") == 0 ? size_t(8192) : kKeepHandles;
     }();
     return n;
 }
@@ -153,6 +173,7 @@ void AddCommandMemory(CPU& c) {  // (cmd, const NVNmemoryPool*, ptrdiff_t offset
         std::lock_guard lk(cb->lock);
         cb->command_size = c.x[3];
         cb->command_base = 0;
+        cb->command_virt = 0;
         cb->command_memory = command_memory_address(c.x[1], c.x[2]);
         cb->command_pool = c.x[1];
     }
@@ -199,10 +220,19 @@ void CommandBufferEndRecording(CPU& c) {  // NVNcommandHandle
     if (auto* cb = get<CommandBuffer>(c.x[0])) {
         std::lock_guard lk(cb->lock);
         size_t n = cb->recording->cmds.size() + 1;  // + the end of the list, so even an empty one used something
-        start = cb->command_memory + cb->command_base;
         pool = cb->command_pool;
-        cb->command_base = used(cb->command_size, cb->command_base, n, kCommandBytes);
-        end = std::max(cb->command_memory + cb->command_base, start + 1);
+        if (virtual_usage()) {
+            if (cb->command_virt < cb->command_size) {
+                start = cb->command_memory + cb->command_virt;
+                end = start + std::min(n * kCommandBytes, cb->command_size - cb->command_virt);
+            }
+            cb->command_virt += n * kCommandBytes;
+            cb->command_base = used(cb->command_size, cb->command_base, n, kCommandBytes);
+        } else {
+            start = cb->command_memory + cb->command_base;
+            cb->command_base = used(cb->command_size, cb->command_base, n, kCommandBytes);
+            end = std::max(cb->command_memory + cb->command_base, start + 1);
+        }
         cb->control_base = used(cb->control_size, cb->control_base, n, kControlBytes);
         list.swap(cb->recording);
     }
@@ -244,10 +274,10 @@ void CommandBufferEndRecording(CPU& c) {  // NVNcommandHandle
     {
         std::lock_guard lk(g_handles_lock);
         uint64_t now = ++g_handle_clock;
-        // Older lists recorded over these bytes are gone.
+        // Older lists recorded over these bytes are gone (none for a list past the end of its memory: start == end).
         auto r = g_regions.lower_bound(start);
         if (r != g_regions.begin()) --r;
-        while (r != g_regions.end() && r->first < end) {
+        while (start != end && r != g_regions.end() && r->first < end) {
             if (r->second.first > start) {
                 if (auto old = g_handles.find(r->second.second); old != g_handles.end()) {
                     if (old->second.pool != pool && ++g_cross_pool_drops <= 5)
@@ -262,7 +292,7 @@ void CommandBufferEndRecording(CPU& c) {  // NVNcommandHandle
                 ++r;
             }
         }
-        g_regions[start] = {end, h};
+        if (start != end) g_regions[start] = {end, h};
         g_handles[h] = {list, now, 0, start, end, pool, cb_guest, seconds_now(), 0};
         g_handle_order.push_back({h, now});
         // The safety net (see handles_old): over the limit of live lists, the oldest not called since they were
