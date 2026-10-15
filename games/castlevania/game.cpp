@@ -7,7 +7,7 @@
 // game + Burst + FMOD), sdk (nnSdk 19.3 + the NVN driver); subsdk0 (nvnBootstrapLoader shim) is not loaded.
 //
 // Regenerate main with every hook (tools/castlevania_setup.sh gen), or nx_hook_main_* are undefined at link time:
-//   python -m recomp <nso>/main <gen>/main --name main --base 0x4000000000 --hook-wrap 0x558490 0xd37234
+//   python -m recomp <nso>/main <gen>/main --name main --base 0x4000000000 --hook-wrap 0x558490 0xd37234 --landing-pads
 #include <cstdlib>
 #include <cstring>
 
@@ -49,10 +49,14 @@ void set_guest_env(const char* name, const char* value) {
 // suspension (svc 0x32/0x33) and register roots from setjmp that the runtime does not give it (crash at the first
 // present, castlevania-recomp-log crash-0510.md). NX_GC=1 lets it run.
 void castlevania_video_stub_install();  // video_stub.cpp
+void castlevania_eh_install();          // managed_exceptions.cpp
+void castlevania_guest_stdout_install(); // guest_stdout.cpp
 
 void game::after_init() {
     if (!std::getenv("NX_GC")) set_guest_env("GC_DONT_GC", "1");
     castlevania_video_stub_install();
+    castlevania_eh_install();
+    castlevania_guest_stdout_install();
 }
 void game::renderer_start() {}
 void game::first_frame() {}

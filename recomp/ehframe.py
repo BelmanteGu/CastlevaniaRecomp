@@ -141,3 +141,34 @@ def parse(m):
             fdes.append(Fde(start, size, lsda, pers))
     fdes.sort(key=lambda f: f.start)
     return fdes
+
+
+def landing_pads(m, fde):
+    """Landing pads of an FDE's LSDA (GCC/clang C++ format): the addresses the unwinder resumes at in this function,
+    catch and cleanup alike. [] when the FDE has no LSDA or personality."""
+    if not fde.lsda or not fde.personality:
+        return []
+    b = m.image
+    p = fde.lsda
+    lp_enc = b[p]
+    p += 1
+    lpstart = fde.start
+    if lp_enc != DW_EH_PE_omit:
+        lpstart, p = _read(b, p, lp_enc)
+    tt_enc = b[p]
+    p += 1
+    if tt_enc != DW_EH_PE_omit:
+        _, p = _uleb(b, p)
+    cs_enc = b[p]
+    p += 1
+    cs_len, p = _uleb(b, p)
+    end = p + cs_len
+    pads = set()
+    while p < end:
+        _, p = _read(b, p, cs_enc & 0x0F)  # call-site start (offset from the function start)
+        _, p = _read(b, p, cs_enc & 0x0F)  # length
+        lp, p = _read(b, p, cs_enc & 0x0F)
+        _, p = _uleb(b, p)  # action
+        if lp:
+            pads.add(lpstart + lp)
+    return sorted(a for a in pads if fde.start <= a < fde.start + fde.size)

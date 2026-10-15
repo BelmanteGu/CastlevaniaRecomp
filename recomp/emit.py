@@ -4,6 +4,7 @@ Each guest function becomes `void sub_XXXXXXXX(nx::CPU& c)`. Registers live in t
 branches are gotos, jump tables are switches over the computed target, calls are direct when the target is
 known and go through nx::call otherwise. Instructions we do not handle become nx::unimpl traps and are counted.
 """
+import bisect
 import collections
 import re
 import struct
@@ -137,6 +138,10 @@ class Emitter(ExtOps, VecLdSt, IntOps, FpOps, NeonOps, NeonWideOps, SatOps):
         # --hook-wrap ADDR...: the body is emitted as <fn>_orig and <fn> only calls nx_hook_<fn> (games/<game>), which
         # decides whether and how to run the original (a host try around it, arguments rewritten, the result replaced).
         self.hook_wraps = set()
+        # --landing-pads: sorted addresses where the guest unwinder resumes (LSDA landing pads, catch and cleanup).
+        # A function whose range holds some becomes re-enterable there: the runtime throws nx::GuestResume with the
+        # unwinder's register context (nx/eh.h) and the function catches it, loads the registers and jumps to the pad.
+        self.landing_pads = []
         self.unhandled = collections.Counter()
         self.handled = 0
 
@@ -269,11 +274,21 @@ class Emitter(ExtOps, VecLdSt, IntOps, FpOps, NeonOps, NeonWideOps, SatOps):
             out.append("    bool nx_game_hook(unsigned long long, nx::CPU&);")
             out.append(f"    if (nx_game_hook({B} + {f.start:#x}ull, c)) return;")
         sj = self.setjmp_sites
-        if sj:
+        lo = bisect.bisect_left(self.landing_pads, f.start)
+        hi = bisect.bisect_left(self.landing_pads, f.end)
+        pads = [a for a in self.landing_pads[lo:hi] if a in insns and insns[a] is not None]
+        for a in pads:
+            self.labels.add(a)
+        if sj or pads:
             # Functions that call setjmp run inside a try: a longjmp on one of their buffers resumes after the call.
-            out.append(f"    nx::JmpState js_[{len(sj)}]; int jr_ = -1;")
+            # Functions with landing pads too: the guest unwinder's resume (nx::GuestResume) lands on one of them when
+            # it targets this frame. The frame is the one whose entry sp is above the resume sp: a recursive inner
+            # call of the same function entered with sp equal to it, so it lets the resume pass.
+            if pads:
+                out.append("    const uint64_t sp0_ = c.x[31];")
+            out.append((f"    nx::JmpState js_[{len(sj)}]; " if sj else "    ") + "int jr_ = -1;")
             out.append("    for (;;) { try {")
-            cases = " ".join(f"case {k}: goto L_{a:X};" for k, a in enumerate(sj))
+            cases = " ".join(f"case {k}: goto L_{a:X};" for k, a in enumerate(sj + pads))
             out.append(f"    switch (jr_) {{ {cases} default: break; }}")
         for a, stmt in body:
             if a in self.labels:
@@ -283,13 +298,21 @@ class Emitter(ExtOps, VecLdSt, IntOps, FpOps, NeonOps, NeonWideOps, SatOps):
             # Falls off the end: continue into whatever follows.
             out.append("    " + (f"{self.fn(f.end)}(c);" if f.end in self.entries else
                                  f"nx::call(c, {B} + {f.end:#x}ull);"))
-        if sj:
+        if sj or pads:
             out.append("    return;")
-            out.append("    } catch (const nx::LongJmp& e_) {")
-            out.append("        jr_ = -1;")
-            out.append(f"        for (int k = 0; k < {len(sj)}; k++) if (js_[k].buf == e_.buf) {{ jr_ = k; break; }}")
-            out.append("        if (jr_ < 0) throw;")
-            out.append("        js_[jr_].restore(c); c.x[0] = e_.val ? e_.val : 1;")
+            if sj:
+                out.append("    } catch (const nx::LongJmp& e_) {")
+                out.append("        jr_ = -1;")
+                out.append(f"        for (int k = 0; k < {len(sj)}; k++) if (js_[k].buf == e_.buf) {{ jr_ = k; break; }}")
+                out.append("        if (jr_ < 0) throw;")
+                out.append("        js_[jr_].restore(c); c.x[0] = e_.val ? e_.val : 1;")
+            if pads:
+                out.append("    } catch (const nx::GuestResume& r_) {")
+                out.append("        jr_ = -1;")
+                cases = " ".join(f"case {B} + {a:#x}ull: jr_ = {len(sj) + k}; break;" for k, a in enumerate(pads))
+                out.append(f"        if (r_.sp < sp0_) switch (r_.pc) {{ {cases} default: break; }}")
+                out.append("        if (jr_ < 0) throw;")
+                out.append("        r_.restore(c);")
             out.append("    } }")
         out.append("}")
         return "\n".join(out)

@@ -27,8 +27,8 @@ for s in $steps; do
         for m in main sdk; do $PY tools/flat_to_nso.py "$ROOT/analysis/$m.bin" "$ROOT/nso/$m"; done
         ;;
     gen)
-        $PY -m recomp "$ROOT/nso/sdk" "$ROOT/gen/sdk" --name sdk --base 0x4010000000
-        $PY -m recomp "$ROOT/nso/main" "$ROOT/gen/main" --name main --base 0x4000000000 --hook-wrap 0x558490 0xd37234
+        $PY -m recomp "$ROOT/nso/sdk" "$ROOT/gen/sdk" --name sdk --base 0x4010000000 --landing-pads
+        $PY -m recomp "$ROOT/nso/main" "$ROOT/gen/main" --name main --base 0x4000000000 --hook-wrap 0x558490 0xd37234 --landing-pads
         ;;
     build)
         cmake -S . -B "$ROOT/build" -G Ninja -DNX_GAME=castlevania -DCMAKE_BUILD_TYPE=Release \

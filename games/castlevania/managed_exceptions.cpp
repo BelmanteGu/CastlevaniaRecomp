@@ -13,12 +13,22 @@
 // Limits: finally blocks and destructors of the skipped frames do not run (a C# lock taken in them stays held); a
 // managed try/catch between the throw and the invoke is skipped; throws on threads with no invoke frame still end in
 // the SDK's unwinder. NX_NO_EXC_CAPTURE=1: off.
+//
+// Guest unwinder mode (main generated with --landing-pads, docs/castlevania/studies/error-skip-1510.md): the limits
+// above are why the game's own "ignore and continue" never ran: IL2CPP compiles every C# try/catch/finally to a C++
+// landing pad, and the capture jumped over all of them to the invoke. With landing pads re-enterable, __cxa_throw
+// stays the SDK's: libunwind (sdk) searches the guest frames with the real personality and LSDAs, runs every cleanup
+// (finally, destructors) and the first matching catch; where it would load the registers and branch
+// (UnwindCursor::jumpto, sdk+0x62a4bc, reached through the cursor's vtable from unw_resume), castlevania_eh_jumpto
+// throws nx::GuestResume and the recompiled function that owns the landing pad resumes there (nx/eh.h).
+// NX_NO_GUEST_UNWIND=1: the capture above instead.
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 
+#include <nx/eh.h>
 #include <nx/runtime.h>
 
 #include "kernel.h"
@@ -37,9 +47,12 @@ thread_local int t_frames = 0;
 std::atomic<uint64_t> g_caught{0};
 constexpr uint64_t kWrapperTypeinfo = 0x686c9f8;  // typeinfo of Il2CppExceptionWrapper, in main
 
+// main was generated with --landing-pads and the jumpto entry was patched: the SDK's unwinder handles every throw.
+bool g_guest_unwind = false;
+
 bool capture_on() {
     static const bool on = std::getenv("NX_NO_EXC_CAPTURE") == nullptr;
-    return on;
+    return on && !g_guest_unwind;
 }
 
 uint64_t main_base() {
@@ -77,6 +90,20 @@ std::string message(uint64_t exc) {
 
 // __cxa_throw(thrown object, typeinfo, destructor)
 void cxa_throw(CPU& c) {
+    if (g_guest_unwind) {
+        static std::atomic<uint64_t> n{0};
+        uint64_t k = ++n;
+        if (k <= 200 || (k & (k - 1)) == 0) {
+            bool managed = c.x[1] == main_base() + kWrapperTypeinfo;
+            uint64_t exc = managed ? ld<uint64_t>(c.x[0]) : 0;
+            log("throw #%llu: %s \"%s\" from %s (guest unwinder)", (unsigned long long)k,
+                managed ? class_name(exc).c_str() : describe(c.x[1]).c_str(), managed ? message(exc).c_str() : "",
+                describe(c.x[30]).c_str());
+        }
+        static const uint64_t real = find_symbol("__cxa_throw");
+        call(c, real);
+        return;
+    }
     if (t_frames > 0 && capture_on() && c.x[1] == main_base() + kWrapperTypeinfo) {
         uint64_t exc = ld<uint64_t>(c.x[0]);  // the wrapper holds the Il2CppException*
         static std::atomic<int> traced{0};
@@ -98,9 +125,49 @@ void cxa_throw(CPU& c) {
     call(c, real);
 }
 
+// UnwindCursor<...>::jumpto(this): `add x0, x0, #0x10; b Registers_arm64::jumpto`, which loads x0-x29 from the
+// context, x30 and the branch target from pc (+0x100), sp from +0xf8, d0-d31 from +0x110, and returns into the pad.
+// Returning from a recompiled function cannot land in the middle of another one, so the context travels up the host
+// stack instead and the owner of the pad takes it.
+constexpr uint64_t kJumpto = 0x62a4bc;  // sdk
+
+void eh_jumpto(CPU& c) {
+    const uint64_t r = c.x[0] + 0x10;
+    GuestResume g;
+    for (int k = 0; k < 30; k++) g.x[k] = ld<uint64_t>(r + 8ull * k);
+    g.sp = ld<uint64_t>(r + 0xf8);
+    g.pc = ld<uint64_t>(r + 0x100);
+    for (int k = 0; k < 32; k++) g.d[k] = ld<uint64_t>(r + 0x110 + 8ull * k);
+    static std::atomic<uint64_t> n{0};
+    uint64_t k = ++n;
+    if (k <= 200 || (k & (k - 1)) == 0)
+        log("unwind #%llu: resume at %s, sp %llx", (unsigned long long)k, describe(g.pc).c_str(),
+            (unsigned long long)g.sp);
+    throw g;
+}
+
 }  // namespace
 
 NX_HLE("__cxa_throw", cxa_throw);
+
+// From game::after_init: the guest unwinder mode when main has re-enterable landing pads.
+void castlevania_eh_install() {
+    if (std::getenv("NX_NO_GUEST_UNWIND") || !eh_landing_pads("main")) {
+        log("exceptions: invoke capture (main %s landing pads)", eh_landing_pads("main") ? "has" : "has no");
+        return;
+    }
+    const LoadedModule* m = module_at(find_symbol("_Unwind_RaiseException"));
+    // add x0, x0, #0x10 / b #-0x2d48 (Registers_arm64::jumpto at +0x62d274): the SDK 19.3 libunwind this table is for.
+    if (!m || !m->table || ld<uint32_t>(m->base + kJumpto) != 0x91004000u ||
+        ld<uint32_t>(m->base + kJumpto + 4) != (0x14000000u | (((0x62d274 - (kJumpto + 4)) >> 2) & 0x3FFFFFF))) {
+        log("exceptions: UnwindCursor::jumpto not found at sdk+%llx: invoke capture", (unsigned long long)kJumpto);
+        return;
+    }
+    m->table[kJumpto / 4] = eh_jumpto;
+    g_guest_unwind = true;
+    log("exceptions: guest unwinder (main: %zu landing pads, sdk: %zu)", eh_landing_pads("main"),
+        eh_landing_pads("sdk"));
+}
 
 }  // namespace nx
 

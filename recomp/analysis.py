@@ -162,10 +162,20 @@ def _in_plt(an, a):
 
 def _looks_like_code_pointer(an, a, t):
     # adr used for jump-table anchors is followed by an add ..., lsl #2 into a br; those are not functions.
+    # The 32-bit form scales the entry in the load instead (adr x9, T / ldrsw x10, [x11, x8, lsl #2] /
+    # add x9, x9, x10 / br x9): libunwind's DWARF register restore in Castlevania's sdk+62a8e8. Taking that anchor
+    # for a function split stepWithDwarf there, and the cases before the anchor (sdk+62a894, +62a89c: registers
+    # saved at a CFA offset, so every frame that saves d8-d15) became calls into the middle of a function.
+    reg = _regno(_ops(an.insns[a][1])[0])
     for k in range(1, 4):
         mn, op = an.insns.get(a + 4 * k, ("", ""))
         if mn == "add" and "lsl #2" in op:
             return False
+        ops = _ops(op)
+        if mn == "add" and len(ops) == 3 and reg in (_regno(ops[1]), _regno(ops[2])) and ops[2][0] in "xw":
+            nm, nop = an.insns.get(a + 4 * (k + 1), ("", ""))
+            if nm == "br" and _regno(nop) == _regno(ops[0]):
+                return False
     return True
 
 

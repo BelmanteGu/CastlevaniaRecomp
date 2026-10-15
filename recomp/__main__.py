@@ -15,7 +15,7 @@ import os
 import sys
 import time
 
-from . import analysis, emit, nso
+from . import analysis, ehframe, emit, nso
 
 INSNS_PER_FILE = 12000
 
@@ -50,6 +50,8 @@ def main():
     ap.add_argument("--only", nargs="*", default=None, help="only these function addresses (debug)")
     ap.add_argument("--hook-wrap", nargs="*", default=[], help="functions whose body becomes <fn>_orig, called by the "
                     "game's nx_hook_<fn> (games/<game>/*.cpp)")
+    ap.add_argument("--landing-pads", action="store_true", help="make the LSDA landing pads re-enterable: the guest "
+                    "C++ unwinder (libunwind in sdk) resumes there through nx::GuestResume (nx/eh.h)")
     args = ap.parse_args()
     base = int(args.base, 0)
     name = args.name
@@ -65,6 +67,12 @@ def main():
     missing = e.hook_wraps - e.entries
     if missing:
         sys.exit(f"--hook-wrap: not a function start: {', '.join(hex(a) for a in sorted(missing))}")
+    if args.landing_pads:
+        pads = set()
+        for fde in ehframe.parse(m):
+            pads.update(ehframe.landing_pads(m, fde))
+        e.landing_pads = sorted(pads)
+        print(f"landing pads: {len(e.landing_pads)}")
     funcs = an.functions
     if args.only:
         want = {int(x, 16) for x in args.only}
@@ -73,7 +81,8 @@ def main():
     with open_if_changed(os.path.join(args.out, "funcs.h")) as h:
         # --base is an address in the reference layout (modules at 0x40_0000_0000); the build's NX_BASE (nx/cpu.h,
         # per host) moves all modules together, so the same generated code serves every platform.
-        h.write(f"#pragma once\n#include <nx/cpu.h>\n\n#undef NXB\n#define NXB (NX_BASE + {base - REF_BASE:#x}ull)\n\n")
+        h.write("#pragma once\n#include <nx/cpu.h>\n" + ("#include <nx/eh.h>\n" if e.landing_pads else "") +
+                f"\n#undef NXB\n#define NXB (NX_BASE + {base - REF_BASE:#x}ull)\n\n")
         for f in an.functions:
             h.write(f"void {e.fn(f.start)}(nx::CPU& c);\n")
             if f.start in e.hook_wraps:
@@ -140,6 +149,9 @@ def write_table(path, m, an, e, name, base):
         out.write(f"    init_array, {len(m.init_array)}, fini_array, {len(m.fini_array)},\n")
         out.write(f"    {m.dynamic.get(nso.DT_INIT, 0):#x},\n")
         out.write("};\n")
+        if e.landing_pads:
+            # Tells the runtime this module's landing pads are re-enterable (the guest unwinder may be used).
+            out.write(f"\nstatic const nx::EhModule eh_module_({cstr(name)}, {len(e.landing_pads)});\n")
 
 
 if __name__ == "__main__":

@@ -81,6 +81,26 @@ void player() {
             g_out.queued.pop_front();
             size = ld<uint64_t>(buf + 16);
         }
+        // NX_AUDIO_STATS=1: every 500 buffers, the peak and how many were all zero (does FMOD mix anything, or does
+        // it submit silence? the log had only "audio: device output" for AudioOut games).
+        static const bool stats = std::getenv("NX_AUDIO_STATS") != nullptr;
+        if (stats) {
+            static uint64_t n = 0, silent = 0;
+            static int peak = 0;
+            const uint64_t data = ld<uint64_t>(buf);
+            bool any = false;
+            for (uint64_t k = 0; data && k + 2 <= size; k += 2) {
+                int v = std::abs(int(ld<int16_t>(data + k)));
+                peak = std::max(peak, v);
+                any |= v != 0;
+            }
+            silent += !any;
+            if (++n % 500 == 0) {
+                log("audio: out: %llu buffers, last 500: %llu silent, peak %d, %llu bytes each", (unsigned long long)n,
+                    (unsigned long long)silent, peak, (unsigned long long)size);
+                silent = 0, peak = 0;
+            }
+        }
         if (device && plat::audio_submit(reinterpret_cast<const void*>(ld<uint64_t>(buf)), size,
                                          reinterpret_cast<void*>(buf)))
             continue;
