@@ -11,6 +11,7 @@ DT_NULL, DT_NEEDED, DT_PLTRELSZ, DT_PLTGOT, DT_HASH, DT_STRTAB, DT_SYMTAB = 0, 1
 DT_RELA, DT_RELASZ, DT_RELAENT, DT_STRSZ, DT_SYMENT = 7, 8, 9, 10, 11
 DT_INIT, DT_FINI, DT_REL, DT_JMPREL = 12, 13, 17, 23
 DT_INIT_ARRAY, DT_FINI_ARRAY, DT_INIT_ARRAYSZ, DT_FINI_ARRAYSZ = 25, 26, 27, 28
+DT_RELRSZ, DT_RELR, DT_RELRENT = 35, 36, 37
 DT_GNU_HASH = 0x6FFFFEF5
 
 R_AARCH64_ABS64 = 257
@@ -145,6 +146,8 @@ def _parse_mod0(m):
         relocs(dyn[DT_RELA], dyn[DT_RELASZ])
     if DT_JMPREL in dyn:
         relocs(dyn[DT_JMPREL], dyn[DT_PLTRELSZ])
+    if DT_RELR in dyn:
+        relr(m, dyn[DT_RELR], dyn[DT_RELRSZ])
 
     # init/fini arrays hold RELATIVE-relocated pointers: read the addends.
     rel_at = {r.offset: r for r in m.relocs}
@@ -160,6 +163,25 @@ def _parse_mod0(m):
         m.init_array = ptr_array(dyn[DT_INIT_ARRAY], dyn[DT_INIT_ARRAYSZ])
     if DT_FINI_ARRAY in dyn:
         m.fini_array = ptr_array(dyn[DT_FINI_ARRAY], dyn[DT_FINI_ARRAYSZ])
+
+
+def relr(m, start, size):
+    """DT_RELR packed RELATIVE relocations (SDK 19, Castlevania: 625k of them). The addend is the word in place.
+
+    An even entry is an address (relocate it, the next bitmap starts after it); an odd entry is a bitmap whose bit i
+    (1..63) relocates the word i-1 places past the current base, which then moves on by 63 words."""
+    where = 0
+    for a in range(start, start + size, 8):
+        e = m.u64(a)
+        if not e & 1:
+            m.relocs.append(Reloc(e, R_AARCH64_RELATIVE, 0, m.u64(e)))
+            where = e + 8
+            continue
+        for i in range(1, 64):
+            if e >> i & 1:
+                off = where + (i - 1) * 8
+                m.relocs.append(Reloc(off, R_AARCH64_RELATIVE, 0, m.u64(off)))
+        where += 63 * 8
 
 
 def apply_relative(m):
