@@ -96,6 +96,7 @@ enum class NvnSource : uint8_t {
     SamplerBinding,   // texture whose handle is c[2] byte 0x20 + 8n: nvnCommandBufferBindTexture(stage, n)
     ImageBinding,     // image whose handle is c[2] byte 0x120 + 8n: nvnCommandBufferBindImage(stage, n) (inferred)
     HandleInUniform,  // texture whose handle the game wrote into uniform block `index` (c[bank]), at byte word * 4
+    SeparateBinding,  // separate texture `index` (c[2] word 88 + 2n) with separate sampler `sampler_index` (word 344 + 2n)
 };
 
 struct NvnMeaning {
@@ -103,6 +104,7 @@ struct NvnMeaning {
     int index = -1;      // the NVN binding n (uniform block, storage buffer, sampler, image)
     int bank = -1;       // constant bank c[bank]: the buffer itself (uniforms) or the bank holding the handle
     int word = -1;       // textures/images: 32-bit word of c[bank] holding the handle
+    int sampler_index = -1;  // SeparateBinding: the separate sampler binding
     int sb_slot = -1;    // storage buffers: the translator's slot (order found), from the name "<stage>_s<slot>"
     int c0_offset = -1;  // storage buffers: byte offset of the descriptor in c[0]; -1 = not known (see apply_harness)
     bool default_bank = false;  // texture handle bank given by the translator as "the texture bank" (-1), i.e. c[2]

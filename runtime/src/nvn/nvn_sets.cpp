@@ -597,6 +597,9 @@ uint32_t gather_textures(const std::vector<const ShaderInfo*>& shaders) {
         uint64_t handle = 0;
         if (b->nvn.source == NvnSource::SamplerBinding && b->nvn.index >= 0 && b->nvn.index < 32)
             handle = g_state.textures[st][b->nvn.index];
+        else if (b->nvn.source == NvnSource::SeparateBinding && b->nvn.index >= 0 && b->nvn.index < 128 &&
+                 b->nvn.sampler_index >= 0 && b->nvn.sampler_index < 32)
+            handle = g_state.separate_textures[st][b->nvn.index] | g_state.separate_samplers[st][b->nvn.sampler_index];
         else if (b->nvn.source == NvnSource::HandleInUniform && b->nvn.bank >= 3) {
             const Range& r = g_state.uniforms[st][b->nvn.bank - 3];
             const uint8_t* p = r.address ? guest_bytes(r.address) : nullptr;

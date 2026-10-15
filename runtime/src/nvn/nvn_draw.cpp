@@ -261,6 +261,13 @@ bool draw(VkCommandBuffer cb, const Targets& t, uint32_t mode, bool indexed, con
     const auto* shaders = program_shaders(g_state.program);
     if (!shaders || shaders->empty()) {
         g_stats.no_program++;
+        // NX_TRACE_NOPROG=1: the first 40 draws without a program, with the program handle that was bound (0: none).
+        static const bool trace = std::getenv("NX_TRACE_NOPROG") != nullptr;
+        static int traced = 0;
+        if (trace && traced++ < 40)
+            log("nvn: draw %llu without a program: program %llx (%s), targets %u:%llx", (unsigned long long)g_stats.total,
+                (unsigned long long)g_state.program, shaders ? "no shaders" : "unknown",
+                t.color_count, (unsigned long long)t.colors[0]);
         return false;
     }
     const ShaderInfo* vs = nullptr;

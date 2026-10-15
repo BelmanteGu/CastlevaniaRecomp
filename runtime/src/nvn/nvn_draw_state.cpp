@@ -59,6 +59,12 @@ void draw_command(VkCommandBuffer cb, const Cmd& c, const CmdList& list, const T
             }
             break;
         }
+        case Cmd::BindSeparateTexture:
+            if (c.i[0] >= 0 && c.i[0] < kStages && c.i[1] >= 0 && c.i[1] < 128) s.separate_textures[c.i[0]][c.i[1]] = c.a[0];
+            break;
+        case Cmd::BindSeparateSampler:
+            if (c.i[0] >= 0 && c.i[0] < kStages && c.i[1] >= 0 && c.i[1] < 32) s.separate_samplers[c.i[0]][c.i[1]] = c.a[0];
+            break;
         case Cmd::BindTexture:
             if (c.i[0] >= 0 && c.i[0] < kStages && c.i[1] >= 0 && c.i[1] < 32) s.textures[c.i[0]][c.i[1]] = c.a[0];
             break;

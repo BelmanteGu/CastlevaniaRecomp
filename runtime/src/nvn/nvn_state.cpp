@@ -53,10 +53,17 @@ void log_state(const char* what, const T& s) {
 // ---- shaders and resources --------------------------------------------------------------------------------------
 
 void BindProgram(CPU& c) {
-    // A null program for stages without vertex (1) or fragment (16) only unbinds those stages on NVN; replayed as a
+    // A null program for stages without vertex (1) or fragment (2) only unbinds those stages on NVN; replayed as a
     // program it cleared the real one. Unity binds null to tessellation/geometry/compute after every program bind (10%
     // of Castlevania's draws had no program).
-    if (c.x[1] == 0 && !(c.x[2] & 0x11)) return;
+    if (c.x[1] == 0) {  // NX_TRACE_NULL_PROGRAM=1: the first 30 null binds and their stage masks
+        static const bool trace = std::getenv("NX_TRACE_NULL_PROGRAM") != nullptr;
+        static std::atomic<int> n{0};
+        if (trace && n++ < 30)
+            log("nvn: BindProgram(null, stages %llx) into cmd %llx (lr %s)", (unsigned long long)c.x[2],
+                (unsigned long long)c.x[0], describe(c.x[30]).c_str());
+    }
+    if (c.x[1] == 0 && !(c.x[2] & 0x3)) return;
     Cmd cmd{Cmd::BindProgram};
     cmd.a[0] = c.x[1];
     cmd.mask = uint32_t(c.x[2]);
@@ -90,6 +97,26 @@ void BindTexture(CPU& c) {
     cmd.i[0] = int32_t(c.x[1]), cmd.i[1] = int32_t(c.x[2]);
     cmd.a[0] = c.x[3];
     record(c.x[0], cmd);
+}
+
+// BindSeparateTexture(cmd, stage, index, NVNseparateTextureHandle) / BindSeparateSampler(cmd, stage, index,
+// NVNseparateSamplerHandle), and the plural forms (cmd, stage, first, count, const handle*). Unity (Castlevania) binds
+// every texture this way; as logging stubs every sampled texture was the dummy (black title).
+void bind_separate(CPU& c, Cmd::Op op, int stage, int index, uint64_t handle) {
+    Cmd cmd{op};
+    cmd.i[0] = stage, cmd.i[1] = index;
+    cmd.a[0] = handle;
+    record(c.x[0], cmd);
+}
+void BindSeparateTexture(CPU& c) { bind_separate(c, Cmd::BindSeparateTexture, int32_t(c.x[1]), int32_t(c.x[2]), c.x[3]); }
+void BindSeparateSampler(CPU& c) { bind_separate(c, Cmd::BindSeparateSampler, int32_t(c.x[1]), int32_t(c.x[2]), c.x[3]); }
+void BindSeparateTextures(CPU& c) {
+    for (int32_t k = 0; c.x[4] && k < int32_t(c.x[3]) && k < 128; k++)
+        bind_separate(c, Cmd::BindSeparateTexture, int32_t(c.x[1]), int32_t(c.x[2]) + k, ld<uint64_t>(c.x[4] + 8ull * k));
+}
+void BindSeparateSamplers(CPU& c) {
+    for (int32_t k = 0; c.x[4] && k < int32_t(c.x[3]) && k < 32; k++)
+        bind_separate(c, Cmd::BindSeparateSampler, int32_t(c.x[1]), int32_t(c.x[2]) + k, ld<uint64_t>(c.x[4] + 8ull * k));
 }
 
 void BindVertexBuffer(CPU& c) {
@@ -331,6 +358,10 @@ NX_HLE("nvnCommandBufferBindProgram", BindProgram);
 NX_HLE("nvnCommandBufferBindUniformBuffer", BindUniformBuffer);
 NX_HLE("nvnCommandBufferBindStorageBuffer", BindStorageBuffer);
 NX_HLE("nvnCommandBufferBindTexture", BindTexture);
+NX_HLE("nvnCommandBufferBindSeparateTexture", BindSeparateTexture);
+NX_HLE("nvnCommandBufferBindSeparateSampler", BindSeparateSampler);
+NX_HLE("nvnCommandBufferBindSeparateTextures", BindSeparateTextures);
+NX_HLE("nvnCommandBufferBindSeparateSamplers", BindSeparateSamplers);
 NX_HLE("nvnCommandBufferBindVertexBuffer", BindVertexBuffer);
 NX_HLE("nvnCommandBufferSetTexturePool", SetTexturePool);
 NX_HLE("nvnCommandBufferSetSamplerPool", SetSamplerPool);

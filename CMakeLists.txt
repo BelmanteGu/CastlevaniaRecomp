@@ -204,7 +204,7 @@ elseif(UNIX)
         "Vulkan-Headers include directory (1.4.357)")
     add_executable(${NX_GAME} ${NX_RUNTIME_SOURCES} runtime/src/platform_linux.cpp runtime/src/memguard_linux.cpp)
     target_include_directories(${NX_GAME} PRIVATE runtime/include runtime/src "${NX_GAME_DIR}" "${NX_VULKAN_INCLUDE}")
-    target_link_libraries(${NX_GAME} PRIVATE game_main game_sdk SDL3::SDL3 pthread dl)
+    target_link_libraries(${NX_GAME} PRIVATE game_main game_sdk SDL3::SDL3 pthread dl atomic)  # atomic: 128-bit CAS (casp, ldxp)
     target_compile_options(${NX_GAME} PRIVATE -fvisibility=hidden)
     # The SDL3 we built lives next to the build: find it at run time without LD_LIBRARY_PATH.
     set_target_properties(${NX_GAME} PROPERTIES BUILD_RPATH "${CMAKE_SOURCE_DIR}/private/third_party/SDL3/install/lib")

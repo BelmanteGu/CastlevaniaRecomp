@@ -655,6 +655,10 @@ void DescriptorPoolGetSize(CPU& c) {
 void DeviceGetTextureHandle(CPU& c) { c.x[0] = (c.x[1] & 0xFFFFF) | ((c.x[2] & 0xFFF) << 20); }
 void DeviceGetTexelFetchHandle(CPU& c) { c.x[0] = c.x[1] & 0xFFFFF; }
 void DeviceGetImageHandle(CPU& c) { c.x[0] = c.x[1] & 0xFFFFF; }
+// nvnDeviceGetSeparateTextureHandle(device, textureID) / GetSeparateSamplerHandle(device, samplerID): the two halves of
+// a combined handle, so a separate texture | separate sampler is one (nvn_sets.cpp gather_textures).
+void DeviceGetSeparateTextureHandle(CPU& c) { c.x[0] = c.x[1] & 0xFFFFF; }
+void DeviceGetSeparateSamplerHandle(CPU& c) { c.x[0] = (c.x[1] & 0xFFF) << 20; }
 
 }  // namespace
 
@@ -716,5 +720,7 @@ NX_HLE("nvnTexturePoolGetSize", DescriptorPoolGetSize);
 NX_HLE("nvnDeviceGetTextureHandle", DeviceGetTextureHandle);
 NX_HLE("nvnDeviceGetTexelFetchHandle", DeviceGetTexelFetchHandle);
 NX_HLE("nvnDeviceGetImageHandle", DeviceGetImageHandle);
+NX_HLE("nvnDeviceGetSeparateTextureHandle", DeviceGetSeparateTextureHandle);
+NX_HLE("nvnDeviceGetSeparateSamplerHandle", DeviceGetSeparateSamplerHandle);
 
 }  // namespace nx::nvn

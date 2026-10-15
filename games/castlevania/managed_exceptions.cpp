@@ -13,12 +13,15 @@
 // Limits: finally blocks and destructors of the skipped frames do not run (a C# lock taken in them stays held); a
 // managed try/catch between the throw and the invoke is skipped; throws on threads with no invoke frame still end in
 // the SDK's unwinder. NX_NO_EXC_CAPTURE=1: off.
+#include <algorithm>
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <string>
 
 #include <nx/runtime.h>
+
+#include "kernel.h"
 
 void main_00558490_orig(nx::CPU& c);
 
@@ -60,10 +63,33 @@ std::string class_name(uint64_t obj) {
     return out;
 }
 
+// Exception._message (an Il2CppString*: length at +0x10, UTF-16 at +0x14), ASCII only.
+std::string message(uint64_t exc) {
+    auto readable = [](uint64_t a) { return a >= 0x100000000ull && a < 0x7000000000ull; };
+    if (!readable(exc)) return "";
+    uint64_t str = ld<uint64_t>(exc + 0x18);
+    if (!readable(str)) return "";
+    int32_t n = std::min(ld<int32_t>(str + 0x10), 200);
+    std::string out;
+    for (int32_t k = 0; k < n; k++) out += char(ld<uint16_t>(str + 0x14 + 2ull * k) & 0x7F);
+    return out;
+}
+
 // __cxa_throw(thrown object, typeinfo, destructor)
 void cxa_throw(CPU& c) {
-    if (t_frames > 0 && capture_on() && c.x[1] == main_base() + kWrapperTypeinfo)
-        throw GuestThrow{ld<uint64_t>(c.x[0])};  // the wrapper holds the Il2CppException*
+    if (t_frames > 0 && capture_on() && c.x[1] == main_base() + kWrapperTypeinfo) {
+        uint64_t exc = ld<uint64_t>(c.x[0]);  // the wrapper holds the Il2CppException*
+        static std::atomic<int> traced{0};
+        static const int trace_n = [] {
+            const char* e = std::getenv("NX_THROW_TRACE");  // NX_THROW_TRACE=<n>: the guest frames of the first n
+            return e ? std::atoi(e) : 0;
+        }();
+        if (traced++ < trace_n) {
+            log("throw: %s \"%s\" from %s", class_name(exc).c_str(), message(exc).c_str(), describe(c.x[30]).c_str());
+            backtrace(c);
+        }
+        throw GuestThrow{exc};
+    }
     static std::atomic<int> logged{0};
     if (logged++ < 20)
         log("exception thrown with no il2cpp_runtime_invoke catch frame (typeinfo %s): the SDK unwinder takes it",

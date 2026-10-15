@@ -461,7 +461,8 @@ void svc(CPU& c, uint32_t imm, uint64_t pc) {
             break;
         }
         case 0x07:
-            log("svcExitProcess");
+            log("svcExitProcess (lr %s)", describe(c.x[30]).c_str());
+            backtrace(c);
             plat::exit_process(0);
         case 0x08: {  // CreateThread(entry x1, arg x2, stack_top x3, prio w4, core w5) -> handle
             auto t = new_thread(c.x[1], c.x[2], c.x[3], int(c.x[4]), int32_t(c.x[5]));

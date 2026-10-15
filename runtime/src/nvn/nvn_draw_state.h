@@ -20,6 +20,10 @@ struct State {
     Range uniforms[kStages][18], storage[kStages][16], vertex_buffers[16];
     uint64_t textures[kStages][32] = {};  // NVN texture handles by sampler binding
     uint64_t images[kStages][16] = {};    // NVN image handles by image binding (BindImage)
+    // Separate texture and sampler handles (BindSeparateTexture / BindSeparateSampler, Unity): a draw's texture is the
+    // OR of the two, like a combined handle (texture id in bits 0-19, sampler id from bit 20).
+    uint64_t separate_textures[kStages][128] = {};
+    uint64_t separate_samplers[kStages][32] = {};
     uint64_t texture_pool = 0, sampler_pool = 0;
     std::vector<VertexAttrib> attribs;
     std::vector<VertexStream> streams;

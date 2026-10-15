@@ -32,7 +32,37 @@ ServiceRegistrar r_pctl_r("pctl:r", [] { return make("pctl:r", pctl); });
 
 ServiceRegistrar r_lm("lm", [] {
     return make("lm", [](Service& s) {
-        s.cmds[0] = [](IpcCtx& c) { c.push_object(make("ILogger")); return 0u; };  // OpenLogger
+        s.cmds[0] = [](IpcCtx& c) {  // OpenLogger
+            c.push_object(make("ILogger", [](Service& l) {
+                // Log(packet): a header, then chunks (key, uleb size, data). The text chunks (message, file, function,
+                // module, thread) are printed; games say why they stop here (Unity before svcExitProcess).
+                l.cmds[0] = [](IpcCtx& c) {
+                    Buffer b = c.in_buf(0);
+                    if (!b.addr || b.size <= 0x18 || b.size > 0x10000) return 0u;
+                    const auto* p = reinterpret_cast<const uint8_t*>(b.addr);
+                    std::string text;
+                    for (size_t k = 0x18; k < b.size;) {
+                        uint8_t key = p[k++];
+                        uint64_t n = 0;
+                        for (int sh = 0; k < b.size; sh += 7) {
+                            uint8_t v = p[k++];
+                            n |= uint64_t(v & 0x7F) << sh;
+                            if (!(v & 0x80)) break;
+                        }
+                        if (k + n > b.size) break;
+                        if (key == 2 || (key >= 4 && key <= 7)) {
+                            if (!text.empty()) text += " | ";
+                            text.append(reinterpret_cast<const char*>(p + k), size_t(n));
+                        }
+                        k += n;
+                    }
+                    while (!text.empty() && (text.back() == '\n' || text.back() == '\0')) text.pop_back();
+                    if (!text.empty()) log("lm: %s", text.c_str());
+                    return 0u;
+                };
+            }));
+            return 0u;
+        };
     });
 });
 

@@ -213,6 +213,27 @@ void GetDebugPadState(CPU& c) {
 void GetTouchScreenState1(CPU& c) {
     if (c.x[0]) std::memset(reinterpret_cast<void*>(c.x[0]), 0, 0x10);
 }
+// SDK 19 (Castlevania, Unity): the 16-touch form, int GetTouchScreenStates(TouchScreenState<16>* out, int count). The
+// SDK's own read the touch screen's shared memory, which nothing set up (crash at the first input poll): one sample,
+// no touches.
+void GetTouchScreenStates16(CPU& c) {
+    if (c.x[0] && int32_t(c.x[1]) > 0) std::memset(reinterpret_cast<void*>(c.x[0]), 0, 0x10);
+    c.x[0] = int32_t(c.x[1]) > 0 ? 1 : 0;
+}
+// The six-axis sensor (Unity asks for it with the pads): at rest. SixAxisSensorState is 0x60 bytes;
+// GetQuaternion(this, Vector4f* out) answers the identity.
+void GetSixAxisSensorState(CPU& c) {
+    if (c.x[0]) std::memset(reinterpret_cast<void*>(c.x[0]), 0, 0x60);
+}
+void GetQuaternion(CPU& c) {
+    if (!c.x[1]) return;
+    const float q[4] = {0, 0, 0, 1};
+    std::memcpy(reinterpret_cast<void*>(c.x[1]), q, sizeof q);
+}
+void GetNpadControllerColor2(CPU& c) {  // (NpadControllerColor*, const NpadIdType&) -> Result
+    if (c.x[0]) std::memset(reinterpret_cast<void*>(c.x[0]), 0, 8);
+    c.x[0] = 0;
+}
 void GetNpadControllerColor(CPU& c) {  // (main*, sub*, const NpadIdType&) -> Result
     if (c.x[0]) std::memset(reinterpret_cast<void*>(c.x[0]), 0, 8);
     if (c.x[1]) std::memset(reinterpret_cast<void*>(c.x[1]), 0, 8);
@@ -223,6 +244,14 @@ NX_HLE("_ZN2nn3hid16GetDebugPadStateEPNS0_13DebugPadStateE", GetDebugPadState);
 NX_HLE("_ZN2nn3hid21InitializeTouchScreenEv", noop);
 NX_HLE("_ZN2nn3hid19GetTouchScreenStateILm1EEEvPNS0_16TouchScreenStateIXT_EEE", GetTouchScreenState1);
 NX_HLE("_ZN2nn3hid22GetNpadControllerColorEPNS0_19NpadControllerColorES2_RKj", GetNpadControllerColor);
+NX_HLE("_ZN2nn3hid22GetNpadControllerColorEPNS0_19NpadControllerColorERKj", GetNpadControllerColor2);
+NX_HLE("_ZN2nn3hid20GetTouchScreenStatesILm16EEEiPNS0_16TouchScreenStateIXT_EEEi", GetTouchScreenStates16);
+NX_HLE("_ZN2nn3hid21GetSixAxisSensorStateEPNS0_18SixAxisSensorStateERKNS0_19SixAxisSensorHandleE", GetSixAxisSensorState);
+NX_HLE("_ZNK2nn3hid18SixAxisSensorState13GetQuaternionEPNS_4util4neon12Vector4fTypeE", GetQuaternion);
+NX_HLE("_ZN2nn3hid17StopSixAxisSensorERKNS0_19SixAxisSensorHandleE", noop);
+NX_HLE("_ZN2nn3hid18GetNpadJoyHoldTypeEv", one);  // horizontal
+NX_HLE("_ZN2nn3hid20ControllerSupportArg10SetDefaultEv", noop);
+NX_HLE("_ZN2nn3hid21ShowControllerSupportERKNS0_20ControllerSupportArgE", noop);
 NX_HLE("_ZN2nn3hid23MergeSingleJoyAsDualJoyERKjS2_", noop);
 NX_HLE("_ZN2nn3hid28SetNpadJoyAssignmentModeDualERKj", noop);
 NX_HLE("_ZN2nn3hid30SetNpadJoyAssignmentModeSingleERKjNS0_17NpadJoyDeviceTypeE", noop);

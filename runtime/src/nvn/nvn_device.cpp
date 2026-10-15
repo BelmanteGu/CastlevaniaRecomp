@@ -147,7 +147,10 @@ void nvnDeviceGetInteger(CPU& c) {
         if (c.x[2]) st<int32_t>(c.x[2], api_version(pname));
         return;
     }
-    static const bool v53 = std::string(game::kInfo.id) != "wonder";
+    // The 53 table is the Odyssey generation's only. Castlevania (SDK 19, NVN 55.x) answered from it got pname 21 onward
+    // wrong, among them the GPU code versions Unity checks its shader binaries against: every material fell back to the
+    // magenta error shader. NVN 55 games use the SDK 16 driver's table.
+    static const bool v53 = std::string(game::kInfo.id) == "odyssey";
     const auto& table = v53 ? kDeviceInfo53 : kDeviceInfo;
     auto it = table.find(pname);
     if (it == table.end()) log("nvn: nvnDeviceGetInteger(%u) unknown -> 0 (lr %s)", pname, describe(c.x[30]).c_str());

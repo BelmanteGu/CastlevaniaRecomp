@@ -134,6 +134,39 @@ void Unmount(CPU& c) {
     c.x[0] = kOk;
 }
 
+// bool IsPathMounted(const char* path) / IsMounted(const char* name): the SDK's own answers know nothing of our mounts.
+// SDK 19's musl open() asks IsPathMounted before nn::fs::OpenFile: Castlevania's IL2CPP opens its metadata with open(),
+// and "Could not open rom:/Data/Managed/Metadata/global-metadata.dat" ended the game at once.
+void IsPathMounted(CPU& c) {
+    std::lock_guard lk(g_fs);
+    std::string path = cstr(c.x[0]);
+    auto colon = path.find(':');
+    c.x[0] = colon != std::string::npos && g_mounts.count(path.substr(0, colon)) ? 1 : 0;
+}
+
+void IsMounted(CPU& c) {
+    std::lock_guard lk(g_fs);
+    c.x[0] = g_mounts.count(cstr(c.x[0])) ? 1 : 0;
+}
+
+// Result GetPathLengthMax(size_t* out, const char* path): musl's sysconf/open ask it; the SDK's own asks the fs service.
+void GetPathLengthMax(CPU& c) {
+    if (c.x[0]) st<uint64_t>(c.x[0], 0x300);
+    c.x[0] = kOk;
+}
+
+void GetEntryNameLengthMax(CPU& c) {  // (size_t* out, const char* path)
+    if (c.x[0]) st<uint64_t>(c.x[0], 0x300);
+    c.x[0] = kOk;
+}
+
+// Result GetUtf16PathLengthMax(bool* supported, size_t* out, const char* path) (and the entry-name one): not UTF-16.
+void GetUtf16LengthMax(CPU& c) {
+    if (c.x[0]) st<uint8_t>(c.x[0], 0);
+    if (c.x[1]) st<uint64_t>(c.x[1], 0x300);
+    c.x[0] = kOk;
+}
+
 void Commit(CPU& c) { c.x[0] = kOk; }
 void EnableGlobalFileDataCache(CPU& c) { c.x[0] = kOk; }
 void DisableGlobalFileDataCache(CPU& c) { c.x[0] = kOk; }
@@ -475,6 +508,12 @@ NX_HLE("_ZN2nn2fs8MountRomEPKcPvm", MountRom);
 NX_HLE("_ZN2nn2fs14EnsureSaveDataERKNS_7account3UidE", EnsureSaveData);
 NX_HLE("_ZN2nn2fs13MountSaveDataEPKcRKNS_7account3UidE", MountSaveData);
 NX_HLE("_ZN2nn2fs7UnmountEPKc", Unmount);
+NX_HLE("_ZN2nn2fs13IsPathMountedEPKc", IsPathMounted);
+NX_HLE("_ZN2nn2fs16GetPathLengthMaxEPmPKc", GetPathLengthMax);
+NX_HLE("_ZN2nn2fs21GetEntryNameLengthMaxEPmPKc", GetEntryNameLengthMax);
+NX_HLE("_ZN2nn2fs21GetUtf16PathLengthMaxEPbPmPKc", GetUtf16LengthMax);
+NX_HLE("_ZN2nn2fs26GetUtf16EntryNameLengthMaxEPbPmPKc", GetUtf16LengthMax);
+NX_HLE("_ZN2nn2fs9IsMountedEPKc", IsMounted);
 NX_HLE("_ZN2nn2fs10DeleteFileEPKc", DeleteFile);
 NX_HLE("_ZN2nn2fs10CreateFileEPKcl", CreateFile);
 NX_HLE("_ZN2nn2fs8OpenFileEPNS0_10FileHandleEPKci", OpenFile);
