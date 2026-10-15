@@ -48,8 +48,11 @@ void set_guest_env(const char* name, const char* value) {
 // The GC stays off (GC_DONT_GC): the guest heap is flat with it off, and a collection needs stop-the-world thread
 // suspension (svc 0x32/0x33) and register roots from setjmp that the runtime does not give it (crash at the first
 // present, castlevania-recomp-log crash-0510.md). NX_GC=1 lets it run.
+void castlevania_video_stub_install();  // video_stub.cpp
+
 void game::after_init() {
     if (!std::getenv("NX_GC")) set_guest_env("GC_DONT_GC", "1");
+    castlevania_video_stub_install();
 }
 void game::renderer_start() {}
 void game::first_frame() {}
