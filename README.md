@@ -84,7 +84,10 @@ card ("Iniciar"), 60 s without a crash, no managed exception. Not yet driven pas
 | R1 | `Could not open rom:/Data/Managed/Metadata/global-metadata.dat`: musl `open()` asks `nn::fs::IsPathMounted`, then `GetPathLengthMax`/`GetUtf16PathLengthMax`, which knew nothing of the HLE mounts | **New** `5f7d73e` (`hle_fs.cpp`) |
 | R2 | Crash in `nn::hid::GetTouchScreenStates<16>` (SDK 19 forms: touch, six-axis, controller colour) | **New** `5f7d73e` (`hle_hid.cpp`) |
 | R3 | Every material drawn with Unity's magenta error shader | **New** `5f7d73e`: the base answered `nvnDeviceGetInteger` from the NVN 53 (Odyssey) table; NVN 55 games now get the SDK 16 driver's |
-| R4 | Every sampled texture black, then the wrong one (a LUT in every blit) | **New** `5f7d73e` + next commit: separate texture/sampler handles (`nvnDeviceGetSeparate*Handle`, `BindSeparateTexture/Sampler`), Ryujinx's packed names `t_cb196610_<offsets>` decoded, c[2] words 90 + 2n (textures) and 346 + 2n (samplers) |
+| R4 | Every sampled texture black, then the wrong one (a LUT in every blit) | **New** `5f7d73e`, `b3df033`: separate texture/sampler handles (`nvnDeviceGetSeparate*Handle`, `BindSeparateTexture/Sampler`), Ryujinx's packed names `t_cb196610_<offsets>` decoded, c[2] words 90 + 2n (textures) and 346 + 2n (samplers) |
+| R5 | Title background black (the menu over black), solid red quads on the title | **New** `9e1815a`: 506 separate pairs in 293 shaders name the sampler first; accepted in either order (URP's colour-grading LUT read 0 and mapped everything to black). [Study](docs/castlevania/studies/title-background-1510.md) |
+| R6 | Crash right after New Game ("call to 317373", lr `main+126e540`) | **New** `9e1815a`: `movie::Extractor` constructor (libmovie not loaded) gets a vtable whose every call fails |
+| R7 | No bats in the transitions | **New** `10d0f74`: the bats are a BC1 Texture2DArray 512x288x16 (48 frames, one per channel); `WriteTexels` ignored the view's first layer and all 16 layers landed on layer 0. [Study](docs/castlevania/studies/bats-1510.md) (not yet seen in a run) |
 
 ## Evolution in pictures (the rebuild, Linux)
 
@@ -109,6 +112,16 @@ card ("Iniciar"), 60 s without a crash, no managed exception. Not yet driven pas
   particles drew solid red quads. Middle: with the pair accepted in either order (`9e1815a`), the title as on the
   Switch. Right: the loading screen after New Game, right (its glyphs and artwork were a defect of the original port).
   Study: <a href="docs/castlevania/studies/title-background-1510.md">title-background-1510.md</a>.</em>
+</p>
+
+<p align="center">
+  <img src="docs/media/rebuild/bats-expected-simulated.jpg" alt="Bat transition frames (decoded offline)" width="440">
+  <img src="docs/media/rebuild/bats-before-fix-simulated.jpg" alt="What the collapsed layers showed" width="440">
+  <br>
+  <em>The bat transition, decoded offline from the game's texture (not screenshots): a 16-layer BC1 array, each RGB
+  channel one frame. Left: frames 0-47 as the shader shows them. Right: what reached the GPU before `10d0f74`, every
+  layer written onto layer 0: nearly every frame empty. Study:
+  <a href="docs/castlevania/studies/bats-1510.md">bats-1510.md</a>.</em>
 </p>
 
 ## Evolution in pictures (original port)
