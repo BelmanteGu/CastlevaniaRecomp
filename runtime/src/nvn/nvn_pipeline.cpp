@@ -1,6 +1,7 @@
 // Pipelines and sampled resources (nvn_pipeline.h). Everything is cached for the life of the process: layouts by
 // their bindings, pipelines by their full state, samplers by their state, views by (image, type).
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -9,10 +10,39 @@
 #include <tuple>
 #include <unordered_map>
 
+#include <nx/game.h>
+
 #include "nvn_pipeline.h"
 #include "platform.h"
 
 namespace nx::nvn {
+
+// nvnDeviceSetDepthMode(device, mode): 0 puts clip-space z in -w..w (the default, Wonder), 1 in 0..w. Castlevania asks for
+// 1; the pipelines forced -1..1 (VK_EXT_depth_clip_control) and its water shader read wrong depths (black bands,
+// castlevania-recomp-log water-0610.md). Mode 1 is honoured for Castlevania (Vulkan's own 0..1, no clip control);
+// NX_CASTLEVANIA_DEPTH_MODE=0 the old behaviour, NX_DEPTH_ZERO_ONE=1 honours it for any game.
+std::atomic<int> g_depth_mode{0};
+
+bool depth_zero_to_one() {
+    static const bool honour = [] {
+        const char* e = std::getenv("NX_CASTLEVANIA_DEPTH_MODE");
+        if (std::getenv("NX_DEPTH_ZERO_ONE")) return true;
+        return std::strcmp(game::kInfo.id, "castlevania") == 0 && !(e && e[0] == '0');
+    }();
+    return honour && g_depth_mode.load() == 1;
+}
+
+namespace {
+void DeviceSetDepthMode(CPU& c) {
+    g_depth_mode = int(c.x[1]);
+    log("nvn: depth mode %d (0 near is -w, 1 zero to one)", int(c.x[1]));
+}
+void DeviceGetDepthMode(CPU& c) { c.x[0] = uint64_t(g_depth_mode.load()); }
+}  // namespace
+
+NX_HLE("nvnDeviceSetDepthMode", DeviceSetDepthMode);
+NX_HLE("nvnDeviceGetDepthMode", DeviceGetDepthMode);
+
 
 using namespace nx::vk;
 
@@ -328,7 +358,7 @@ VkPipeline graphics_pipeline(const PipelineKey& key, const ProgramLayout& layout
     clip.negativeOneToOne = VK_TRUE;  // NVN depth mode 0 (Wonder): clip-space z in -1..1
     VkPipelineViewportStateCreateInfo vp{VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO};
     vp.viewportCount = vp.scissorCount = 1;
-    if (vk_depth_clip_control() && !depth_remap()) vp.pNext = &clip;
+    if (vk_depth_clip_control() && !depth_remap() && !depth_zero_to_one()) vp.pNext = &clip;
 
     VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
     rs.polygonMode = key.polygon.mode == 0 ? VK_POLYGON_MODE_POINT : key.polygon.mode == 1 ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;

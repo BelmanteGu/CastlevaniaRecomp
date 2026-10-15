@@ -77,6 +77,7 @@ struct PipelineKey {
     uint32_t alpha_to_coverage = 0;  // BindMultisampleState (G7)
 };
 VkPipeline graphics_pipeline(const PipelineKey& key, const ProgramLayout& layout);
+bool depth_zero_to_one();  // the game asked for NVN depth mode 1 and it is honoured (nvn_pipeline.cpp)
 bool depth_remap();  // NX_CLIP_Z_PATCH: clip z -w..w mapped in the vertex shaders, not by VK_EXT_depth_clip_control
 bool patch_clip_z(const std::vector<uint32_t>& in, std::vector<uint32_t>& out);  // nvn_spirv_clip.cpp
 void clip_z_module(const ShaderInfo* s, std::vector<uint32_t>& code);             // patch_clip_z if depth_remap

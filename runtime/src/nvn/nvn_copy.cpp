@@ -8,8 +8,11 @@
 // textures over one storage share an image since #36) are replayed with the image in GENERAL, as Vulkan allows when
 // the regions do not overlap; overlapping ones are dropped (G10). NX_COPY_NO_SAME_IMAGE=1: all dropped, the old way.
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
+
+#include <nx/game.h>
 
 #include "nvn_pipeline.h"
 #include "nvn_vk.h"
@@ -38,6 +41,46 @@ void CopyTextureToTexture(CPU& c) {
     Cmd cmd{Cmd::CopyTextureToTexture};
     cmd.a[0] = c.x[1], cmd.a[1] = c.x[4];
     record(c.x[0], cmd, &info, sizeof info);
+}
+
+// nvnCommandBufferCopyBufferToTexture(cmd, NVNbufferAddress src, const NVNtexture* dst, const NVNtextureView* dstView,
+// const NVNcopyRegion* dstRegion, int flags). Castlevania uploads its water LUTs, atlas and water texture this way from
+// a staging ring; as a logging stub every copy was lost (zero LUTs: black water bands, castlevania-recomp-log
+// water-0610.md). The source is read now, at record time (the ring is reused), tightly packed rows of whole blocks, and
+// handed to the texture like nvnTextureWriteTexels data (applied before its next use). Strided sources (SetCopyRowStride)
+// and sources the GPU writes are not handled. Castlevania only; NX_CASTLEVANIA_BUFFER_TEXTURE=0 turns it off.
+void CopyBufferToTexture(CPU& c) {
+    static const bool on = [] {
+        const char* e = std::getenv("NX_CASTLEVANIA_BUFFER_TEXTURE");
+        return std::strcmp(game::kInfo.id, "castlevania") == 0 && !(e && e[0] == '0');
+    }();
+    auto* t = on ? get<Texture>(c.x[2]) : nullptr;
+    uint64_t region = c.x[4], off = 0;
+    MemoryPool* pool = t && region ? pool_at_gpu(c.x[1], &off) : nullptr;
+    static std::atomic<uint64_t> n{0};
+    if (!pool) {
+        if (n++ < 5)
+            log("nvn: CopyBufferToTexture %llx -> texture %llx not copied%s", (unsigned long long)c.x[1],
+                (unsigned long long)c.x[2], on ? " (unknown texture or source)" : "");
+        return;
+    }
+    ViewInfo v = read_view(c, c.x[3]);
+    Texture::TexelWrite w;
+    w.level = v.base_level;
+    w.x = ld<uint32_t>(region), w.y = ld<uint32_t>(region + 4), w.z = ld<uint32_t>(region + 8);
+    w.w = ld<uint32_t>(region + 12), w.h = ld<uint32_t>(region + 16), w.d = std::max(1u, ld<uint32_t>(region + 20));
+    uint32_t bw = 1, bh = 1, bytes = 4;
+    format_block(t->format, bw, bh, bytes);
+    uint64_t size = uint64_t((w.w + bw - 1) / bw) * bytes * ((w.h + bh - 1) / bh) * w.d;
+    if (!size || size > (64ull << 20)) return;
+    const auto* src = reinterpret_cast<const uint8_t*>(pool_host(*pool, off));
+    w.data.assign(src, src + size);
+    if (n++ < 20)
+        log("nvn: CopyBufferToTexture into %llx (%ux%u fmt %#x): %ux%ux%u at %u,%u,%u level %u",
+            (unsigned long long)c.x[2], t->width, t->height, t->format, w.w, w.h, w.d, w.x, w.y, w.z, w.level);
+    std::lock_guard lk(objects_lock());
+    t->writes.push_back(std::move(w));
+    t->has_writes.store(true, std::memory_order_release);
 }
 
 bool compressed(VkFormat f) {
@@ -149,5 +192,6 @@ void replay_copy(VkCommandBuffer cb, const Cmd& c, const CmdList& list) {
 }
 
 NX_HLE("nvnCommandBufferCopyTextureToTexture", CopyTextureToTexture);
+NX_HLE("nvnCommandBufferCopyBufferToTexture", CopyBufferToTexture);
 
 }  // namespace nx::nvn
