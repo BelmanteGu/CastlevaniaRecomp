@@ -8,6 +8,8 @@
 #include <deque>
 #include <set>
 
+#include <nx/game.h>
+
 #include "nvn.h"
 #include "nvn_vk.h"
 #include "platform.h"
@@ -538,6 +540,15 @@ void write_texels(CPU& c, uint64_t row_stride, uint64_t image_stride) {
     w.level = v.base_level;
     w.x = ld<uint32_t>(region), w.y = ld<uint32_t>(region + 4), w.z = ld<uint32_t>(region + 8);
     w.w = ld<uint32_t>(region + 12), w.h = ld<uint32_t>(region + 16), w.d = std::max(1u, ld<uint32_t>(region + 20));
+    // The region's z counts from the view's first layer. Unity uploads every layer of an array or cube texture with
+    // SetLayers(layer, 1) and z = 0 (main+0xd45360): without the view's layer all of them landed on layer 0 (the bat
+    // transition's 16-layer spritesheets kept only their last layer: no bats, docs/castlevania/studies/bats-1510.md).
+    // Castlevania only for now; NX_TEXEL_VIEW_LAYERS=1|0 forces it on/off for any game.
+    static const bool view_layers = [] {
+        const char* e = std::getenv("NX_TEXEL_VIEW_LAYERS");
+        return e ? e[0] == '1' : std::strcmp(game::kInfo.id, "castlevania") == 0;
+    }();
+    if (view_layers && t->target != 2) w.z += v.min_layer;  // 3D: z is a slice, the view's layers do not apply
     uint32_t bw = 1, bh = 1, bytes = 4;
     format_block(t->format, bw, bh, bytes);
     uint64_t row = uint64_t((w.w + bw - 1) / bw) * bytes, rows = (w.h + bh - 1) / bh;

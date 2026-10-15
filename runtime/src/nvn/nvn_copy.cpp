@@ -69,6 +69,7 @@ void CopyBufferToTexture(CPU& c) {
     w.level = v.base_level;
     w.x = ld<uint32_t>(region), w.y = ld<uint32_t>(region + 4), w.z = ld<uint32_t>(region + 8);
     w.w = ld<uint32_t>(region + 12), w.h = ld<uint32_t>(region + 16), w.d = std::max(1u, ld<uint32_t>(region + 20));
+    if (t->target != 2) w.z += v.min_layer;  // z counts from the view's first layer, as in write_texels (bats-1510.md)
     uint32_t bw = 1, bh = 1, bytes = 4;
     format_block(t->format, bw, bh, bytes);
     uint64_t size = uint64_t((w.w + bw - 1) / bw) * bytes * ((w.h + bh - 1) / bh) * w.d;
