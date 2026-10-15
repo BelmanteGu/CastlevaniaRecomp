@@ -5,7 +5,8 @@
 //
 // NX_AFFINITY (Android): 1 puts the thread that replays and presents on the fastest cluster and the game's main
 // thread on the middle ones; 2 puts both on everything but the slowest cluster. Re-applied every 60 ticks (Android
-// moves an app's threads between cpusets). Unset or 0: the scheduler decides, as before.
+// moves an app's threads between cpusets). 3: the game's main thread on the fastest cluster, the replay thread on the
+// middle ones (Castlevania's default). Unset: 0 (the scheduler decides, as before), 3 for Castlevania.
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -25,6 +26,7 @@
 #include <unistd.h>
 #endif
 
+#include <nx/game.h>
 #include <nx/runtime.h>
 
 namespace nx::plat {
@@ -78,10 +80,14 @@ const Cpus& cpus() {
     return c;
 }
 
+// 3: the game's main thread on the fastest cluster, the replay thread on the middle ones (mode 1 the other way
+// round). Castlevania's default on Android: Unity's main thread (game logic, scripts, NVN recording) is its long pole,
+// and the lost Android port shipped 3 as Castlevania's measured default (launcher text of Castlevania-options-arm64.apk;
+// docs/castlevania/studies/mobile-performance-1510.md). NX_AFFINITY=0 there: the scheduler decides.
 int affinity_mode() {
     static const int m = [] {
         const char* e = std::getenv("NX_AFFINITY");
-        return e ? std::atoi(e) : 0;
+        return e ? std::atoi(e) : game::is_castlevania() ? 3 : 0;
     }();
     return m;
 }
@@ -95,7 +101,10 @@ void place(int role) {
     int top = c.clusters - 1;
     for (size_t k = 0; k < c.cluster.size(); k++) {
         int cl = c.cluster[k];
-        bool in = mode == 2 ? cl > 0 : role == 0 ? cl == top : (c.clusters > 2 ? cl > 0 && cl < top : cl == top);
+        int fast_role = mode == 3 ? 1 : 0;  // the role that gets the fastest cluster; the other the middle ones
+        bool in = mode == 2 ? cl > 0
+                  : role == fast_role ? cl == top
+                                      : (c.clusters > 2 ? cl > 0 && cl < top : cl == top);
         if (in) CPU_SET(int(k), &set);
     }
     if (sched_setaffinity(0, sizeof set, &set) == 0) return;

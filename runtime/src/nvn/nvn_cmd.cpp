@@ -56,7 +56,7 @@ uint64_t used(uint64_t size, uint64_t base, size_t cmds, uint64_t per) {
 bool virtual_usage() {
     static const bool on = [] {
         if (std::getenv("NX_CMD_ESTIMATE_OLD")) return false;
-        return std::getenv("NX_CMD_ESTIMATE_NEW") != nullptr || std::strcmp(game::kInfo.id, "castlevania") == 0;
+        return std::getenv("NX_CMD_ESTIMATE_NEW") != nullptr || game::is_castlevania();
     }();
     return on;
 }
@@ -113,7 +113,7 @@ size_t keep_handles() {
     static const size_t n = [] {
         const char* e = std::getenv("NX_KEEP_HANDLES");
         if (e) return size_t(std::strtoull(e, nullptr, 0));
-        return std::strcmp(game::kInfo.id, "castlevania") == 0 ? size_t(8192) : kKeepHandles;
+        return game::is_castlevania() ? size_t(8192) : kKeepHandles;
     }();
     return n;
 }

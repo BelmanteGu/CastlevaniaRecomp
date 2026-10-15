@@ -19,8 +19,15 @@
 #include <mutex>
 #include <vector>
 
+#include <nx/game.h>
+
 #include "nvn.h"
 #include "platform.h"
+
+namespace nx {
+int target_fps();              // hle_vi.cpp: NX_TARGET_FPS (Castlevania), 0 when off
+uint64_t display_period_ns();  // hle_vi.cpp: one vsync, 1/60 s or 1/NX_TARGET_FPS
+}  // namespace nx
 
 namespace nx::nvn {
 
@@ -370,17 +377,37 @@ void WindowSetPresentInterval(CPU& c) {
 // one. On the Switch the texture-available sync of the next acquire does this; ours is signaled at once, so without
 // it the game runs as fast as it can once it is faster than 60 fps. A late frame is not snapped to the next vsync
 // (an 18 ms frame stays 18 ms, not 33). NX_NO_FRAME_LIMIT=1: unpaced.
+// NX_FPS_CAP=<fps> (e.g. 30, 40, 45) or NX_PACE_MS=<ms>: a fixed longer period, for a game that cannot hold 60 on a
+// weak GPU or a hot phone: a steady 30 or 40 looks smoother than 30-46 swinging, and a phone at a steady load keeps
+// its clocks lower and cooler (docs/castlevania/studies/mobile-performance-1510.md). Never shorter than the game's
+// own interval. Unset: as before. perf_hint.cpp reads NX_FPS_CAP too (the ADPF target).
+// NX_TARGET_FPS=<hz> (Castlevania, hle_vi.cpp): one interval is 1/<hz> instead of 1/60 s and the game's interval 2 is
+// clamped to 1, so presents come at up to <hz> (docs/castlevania/studies/fps-unlock-1510.md). NX_FPS_CAP still caps
+// below it (e.g. NX_TARGET_FPS=120 NX_FPS_CAP=90).
+uint64_t fixed_pace_ns() {
+    static const uint64_t ns = [] {
+        double ms = 0;
+        if (const char* e = std::getenv("NX_PACE_MS")) ms = std::atof(e);
+        else if (const char* f = std::getenv("NX_FPS_CAP"); f && std::atof(f) > 0) ms = 1000.0 / std::atof(f);
+        if (!(ms >= 1.0 && ms <= 1000.0)) return uint64_t(0);
+        log("nvn: frame pacing at a fixed %.2f ms (NX_PACE_MS / NX_FPS_CAP)", ms);
+        return uint64_t(ms * 1e6);
+    }();
+    return ns;
+}
+
 void pace_present(int interval) {
     static const bool off = std::getenv("NX_NO_FRAME_LIMIT") != nullptr;
     static uint64_t next = 0;
-    if (off || interval <= 0) return;
+    if (off || (interval <= 0 && !fixed_pace_ns())) return;
     uint64_t now = plat::monotonic_ns();
     if (next > now) plat::sleep_ns(next - now), now = plat::monotonic_ns();
     static uint64_t presents = 0, at2 = 0;  // how often the game asks for 30 fps (interval 2), per 600 presents
     at2 += interval >= 2;
     if (++presents % 600 == 0)
         log("nvn: %llu of the last 600 presents at interval >= 2", (unsigned long long)at2), at2 = 0, log_wait_sites();
-    uint64_t period = uint64_t(interval) * 16'666'667ull;
+    if (interval > 1 && target_fps() > 0) interval = 1;  // the game's 30 fps request (vSyncCount 2): <hz> instead
+    uint64_t period = std::max<uint64_t>(uint64_t(std::max(interval, 0)) * display_period_ns(), fixed_pace_ns());
     next = (next > now || now - next < period ? next : now) + period;
 }
 
@@ -394,7 +421,23 @@ void QueuePresentTexture(CPU& c) {
         // At most two presents queued: the game runs at most two frames ahead of the replay.
         static uint64_t queued[2] = {};
         static int next_slot = 0;
+        // Castlevania: Unity presents from its main thread. Its CPU time per frame (threads: "game main") and how
+        // long it waited here for the replay thread to finish the present two back (the replay, GPU and present
+        // being the slower side) are logged every 600 presents (docs/castlevania/studies/performance-1510.md).
+        static const bool cv = game::is_castlevania();
+        static uint64_t full_ns = 0, full_n = 0;
+        uint64_t w0 = cv ? plat::monotonic_ns() : 0;
         worker_wait(queued[next_slot]);
+        if (cv) {
+            uint64_t dt = plat::monotonic_ns() - w0;
+            full_ns += dt, full_n += dt > 1'000'000;
+            plat::frame_thread_tick(1);
+            if ((g_presents + 1) % 600 == 0) {
+                log("nvn: present queue full (game main waited for the replay thread) in %llu of 600 presents, "
+                    "%.2f ms per present", (unsigned long long)full_n, double(full_ns) / 1e6 / 600.0);
+                full_ns = full_n = 0;
+            }
+        }
         if (int(c.x[2]) >= 0 && size_t(c.x[2]) < w->textures.size()) {
             uint64_t texture = w->textures[size_t(c.x[2])];
             std::array<int32_t, 4> crop{w->crop[0], w->crop[1], w->crop[2], w->crop[3]};

@@ -546,7 +546,7 @@ void write_texels(CPU& c, uint64_t row_stride, uint64_t image_stride) {
     // Castlevania only for now; NX_TEXEL_VIEW_LAYERS=1|0 forces it on/off for any game.
     static const bool view_layers = [] {
         const char* e = std::getenv("NX_TEXEL_VIEW_LAYERS");
-        return e ? e[0] == '1' : std::strcmp(game::kInfo.id, "castlevania") == 0;
+        return e ? e[0] == '1' : game::is_castlevania();
     }();
     if (view_layers && t->target != 2) w.z += v.min_layer;  // 3D: z is a slice, the view's layers do not apply
     uint32_t bw = 1, bh = 1, bytes = 4;

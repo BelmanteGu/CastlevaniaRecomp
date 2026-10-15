@@ -27,7 +27,7 @@ bool depth_zero_to_one() {
     static const bool honour = [] {
         const char* e = std::getenv("NX_CASTLEVANIA_DEPTH_MODE");
         if (std::getenv("NX_DEPTH_ZERO_ONE")) return true;
-        return std::strcmp(game::kInfo.id, "castlevania") == 0 && !(e && e[0] == '0');
+        return game::is_castlevania() && !(e && e[0] == '0');
     }();
     return honour && g_depth_mode.load() == 1;
 }

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstring>
 
 namespace nx::game {
 
@@ -17,6 +18,10 @@ struct Info {
     uint64_t system_resource_size = 0;
 };
 extern const Info kInfo;
+
+// Castlevania: Belmont's Curse, the demo ("castlevania") or the full game ("castlevania-full"): the same Unity player
+// driving NVN the same way, so the runtime's Castlevania-only behaviour applies to both.
+inline bool is_castlevania() { return std::strncmp(kInfo.id, "castlevania", 11) == 0; }
 
 // After the modules' static constructors, right before nnMain: patch globals, add virtual files.
 void after_init();

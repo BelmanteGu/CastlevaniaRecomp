@@ -51,6 +51,7 @@
 
 namespace nx {
 void boot();
+int target_fps();  // hle_vi.cpp: NX_TARGET_FPS (Castlevania), 0 when off
 }
 
 namespace nx::plat {
@@ -421,6 +422,27 @@ void game_thread(void*) {
 
 void request_immersive();  // below: runs on the UI thread
 
+// NX_TARGET_FPS=<hz> (hle_vi.cpp): ask the system to run the panel at that rate for this window (a 120 Hz phone such as
+// the Galaxy S23 otherwise picks the refresh rate itself and may keep 60 for a game). ANativeWindow_setFrameRate is
+// Android 11 (API 30) and the change strategy Android 12 (API 31); the build targets API 29, so both by dlsym.
+// "Always" asks for the switch even when it is not seamless (a mode change can blank the screen for a moment once).
+void request_frame_rate(ANativeWindow* w) {
+    const int fps = nx::target_fps();
+    if (!w || fps <= 0) return;
+    using WithStrategy = int32_t (*)(ANativeWindow*, float, int8_t, int8_t);
+    using Plain = int32_t (*)(ANativeWindow*, float, int8_t);
+    static const auto with_strategy =
+        reinterpret_cast<WithStrategy>(dlsym(RTLD_DEFAULT, "ANativeWindow_setFrameRateWithChangeStrategy"));
+    static const auto plain = reinterpret_cast<Plain>(dlsym(RTLD_DEFAULT, "ANativeWindow_setFrameRate"));
+    constexpr int8_t kCompatDefault = 0, kChangeAlways = 1;
+    int32_t r = with_strategy ? with_strategy(w, float(fps), kCompatDefault, kChangeAlways)
+                : plain       ? plain(w, float(fps), kCompatDefault)
+                              : -1;
+    nx::log("display: frame rate %d Hz requested for the window (%s) -> %d", fps,
+            with_strategy ? "setFrameRateWithChangeStrategy" : plain ? "setFrameRate" : "not available before Android 11",
+            r);
+}
+
 void on_cmd(android_app* app, int32_t cmd) {
     using namespace nx::plat;
     switch (cmd) {
@@ -429,6 +451,7 @@ void on_cmd(android_app* app, int32_t cmd) {
             g_window_gen++;
             g_visible = true;
             request_immersive();
+            request_frame_rate(app->window);
             break;
         case APP_CMD_TERM_WINDOW:  // the window goes away once this returns
             g_window = nullptr;

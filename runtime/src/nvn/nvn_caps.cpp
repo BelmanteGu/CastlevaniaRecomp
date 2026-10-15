@@ -90,8 +90,29 @@ bool ubwc_flags() {
 // The upload ring takes ~11 MB of CPU writes per course frame (copies and zero padding). Host-visible coherent memory
 // is write-combined (uncached) on Adreno; NX_RING_CACHED=1 asks for a host-cached coherent type first, where the GPU
 // snoops the CPU's caches (PLAN.md R5).
+//
+// NX_RING_DEVICE=1 (experiment, off by default; docs/castlevania/studies/performance-1510.md): on a discrete GPU with a
+// resizable BAR (a DEVICE_LOCAL + HOST_VISIBLE type in a heap of 1 GiB or more), the ring goes into video memory. The
+// default type is system memory: every vertex, index and uniform the GPU reads crosses PCIe on each read (Castlevania
+// gameplay binds ~30 MB a frame from the ring on the RTX 3050). CPU writes to it are write-combined (fine for memcpy);
+// CPU reads are uncached and slow: compute write-backs (nvn_written.cpp) read the ring, so a game with many
+// dispatches should leave this off.
 uint32_t upload_memory_type(uint32_t bits) {
     const VkMemoryPropertyFlags plain = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    if (const char* d = std::getenv("NX_RING_DEVICE"); d && d[0] == '1') {
+        VkPhysicalDeviceMemoryProperties mp{};
+        p_vkGetPhysicalDeviceMemoryProperties(vk_physical(), &mp);
+        const VkMemoryPropertyFlags want = plain | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+        for (uint32_t k = 0; k < mp.memoryTypeCount; k++) {
+            const VkMemoryType& t = mp.memoryTypes[k];
+            if (bits >> k & 1 && (t.propertyFlags & want) == want && mp.memoryHeaps[t.heapIndex].size >= (1ull << 30)) {
+                log("nvn/vk: upload ring in device-local host-visible memory (type %u, heap %u of %llu MB)", k,
+                    t.heapIndex, (unsigned long long)(mp.memoryHeaps[t.heapIndex].size >> 20));
+                return k;
+            }
+        }
+        log("nvn/vk: NX_RING_DEVICE: no device-local host-visible type in a heap of 1 GiB or more: system memory");
+    }
     const char* e = std::getenv("NX_RING_CACHED");
     if (e && e[0] == '1') {
         VkPhysicalDeviceMemoryProperties mp{};

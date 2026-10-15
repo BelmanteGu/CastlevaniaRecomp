@@ -93,8 +93,9 @@ platforms. Each item names the study that specifies it.
    Prologue cutscene must run), `CopyBufferToBuffer` (#23: loading screen and Settings, `studies/copybuffer-0610.md`), water (#19: the
    boat scene, `studies/water-0610.md`).
 3. **Silent no-ops for the profiler/TLS imports** (#15): the log flood of 3,300 `missing import` lines per minute.
+   Done 15/10: `games/castlevania*/silent_imports.cpp` (`studies/performance-1510.md`).
 4. **Dedicated replay on by default for Castlevania** (#22): the base has it off for every game; `NX_REPLAY_THREAD=1`
-   until then. `studies/performance-0610.md`.
+   until then. `studies/performance-0610.md`. Done 15/10 in `nvn_worker.cpp` (`studies/performance-1510.md`).
 5. **Shaders**: check whether the base needs the `aliases.tsv` lookup (variant 0x100 shorter than the extracted
    block) or whether the surviving `spirv/` already holds those files under the runtime hash (#8); then the 9
    pause-menu shaders with `NX_DUMP_SHADER_MISSES=1` + `spirv_harness`. Rewrite `tools/maxwell/unity_shaders.py`

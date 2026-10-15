@@ -133,9 +133,11 @@ Upload written_bind(VkCommandBuffer cb, const uint8_t* p, uint64_t size, uint64_
     r.size = n;
     r.cap = std::max(n + kTail, off + padded);
     r.up = alloc_anchored(r.cap, off);
-    std::memcpy(r.up.ptr, lo, n);
+    // The guest bytes once, into `before`, and the ring copy from there: the same bytes even if the game writes the
+    // range meanwhile (replay thread), and the ring is never read back (uncached in device memory, NX_RING_DEVICE).
+    r.before = std::make_shared<std::vector<uint8_t>>(lo, lo + n);
+    std::memcpy(r.up.ptr, r.before->data(), n);
     std::memset(r.up.ptr + n, 0, r.cap - n);
-    r.before = std::make_shared<std::vector<uint8_t>>(r.up.ptr, r.up.ptr + n);
     for (It it : old)  // their parts: as they were before their own GPU writes
         if (it->second.before)
             std::memcpy(r.before->data() + (it->first - lo), it->second.before->data(), it->second.before->size());

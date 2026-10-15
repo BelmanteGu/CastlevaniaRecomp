@@ -160,7 +160,7 @@ void UpdateUniformBuffer(CPU& c) {  // the data is copied now: the game's buffer
 void CopyBufferToBuffer(CPU& c) {
     static const bool on = [] {
         const char* e = std::getenv("NX_CASTLEVANIA_BUFFER_COPY");
-        return std::strcmp(game::kInfo.id, "castlevania") == 0 && !(e && e[0] == '0');
+        return game::is_castlevania() && !(e && e[0] == '0');
     }();
     uint64_t src = c.x[1], dst = c.x[2], size = c.x[3];
     static std::atomic<uint64_t> skipped{0};

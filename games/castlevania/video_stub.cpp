@@ -14,6 +14,10 @@
 //
 // NX_NO_VIDEO_STUB=1: off (aborts at the first clip). Limit: SequenceStepVideo calls Play without the controller, so
 // clips played that way are not covered.
+//
+// NX_VIDEO=1 (video_libmovie.cpp, docs/castlevania/studies/video-1510.md): libmovie is answered on the host with
+// FFmpeg, the clips play with picture and sound; the Extractor constructor and the track queries go there and the
+// VideoController.Update hook is not installed. Without FFmpeg it falls back to this stub.
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
@@ -26,6 +30,11 @@
 #include "platform.h"
 
 namespace nx {
+
+bool castlevania_video_enabled();                 // video_libmovie.cpp
+void castlevania_video_extractor_ctor(CPU& c);    //
+void castlevania_video_track_count(CPU& c);       //
+void castlevania_video_track_config(CPU& c);      //
 
 namespace {
 
@@ -90,6 +99,10 @@ std::atomic<int> g_track_calls{0};
 
 // Status GetTrackCount(int* count) / GetTrackConfiguration(int index, MediaData*): this = x0.
 void extractor_fail(CPU& c) {
+    if (castlevania_video_enabled()) {
+        if (std::strstr(hle_current_name(), "GetTrackCount")) return castlevania_video_track_count(c);
+        return castlevania_video_track_config(c);
+    }
     int n = ++g_track_calls;
     if (n <= 10)
         log("video stub: movie::Extractor::GetTrackCount failed on purpose (#%d): the clip is not decoded, the managed "
@@ -108,6 +121,7 @@ void extractor_virtual_fail(CPU& c) { c.x[0] = 1; }
 // entry fails: Unity sees the data source fail, never asks for tracks and makes no Decoder; the managed side is
 // told the clip played by the VideoController.Update hook above.
 void extractor_ctor(CPU& c) {
+    if (castlevania_video_enabled()) return castlevania_video_extractor_ctor(c);
     static const uint64_t vtable = [] {
         constexpr int kSlots = 64;
         uint64_t fail = hle_address_or("castlevania_movie_extractor_virtual", extractor_virtual_fail);
@@ -132,6 +146,10 @@ NX_HLE("_ZN5movie9Extractor21GetTrackConfigurationEiPNS_9MediaDataE", extractor_
 // From game::after_init: the function table exists by then.
 void castlevania_video_stub_install() {
     if (std::getenv("NX_NO_VIDEO_STUB")) return;
+    if (castlevania_video_enabled()) {
+        log("video stub: not installed (NX_VIDEO=1: the clips are decoded, Unity raises its own events)");
+        return;
+    }
     const LoadedModule* m = module_at(find_symbol("nnMain"));
     if (!m || !m->table) {
         log("video stub: main table not found, NOT installed");

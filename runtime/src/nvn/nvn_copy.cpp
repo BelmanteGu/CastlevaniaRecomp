@@ -52,7 +52,7 @@ void CopyTextureToTexture(CPU& c) {
 void CopyBufferToTexture(CPU& c) {
     static const bool on = [] {
         const char* e = std::getenv("NX_CASTLEVANIA_BUFFER_TEXTURE");
-        return std::strcmp(game::kInfo.id, "castlevania") == 0 && !(e && e[0] == '0');
+        return game::is_castlevania() && !(e && e[0] == '0');
     }();
     auto* t = on ? get<Texture>(c.x[2]) : nullptr;
     uint64_t region = c.x[4], off = 0;

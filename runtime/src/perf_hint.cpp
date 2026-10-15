@@ -21,6 +21,10 @@
 #include <vector>
 
 #include <nx/runtime.h>
+
+namespace nx {
+uint64_t display_period_ns();  // hle_vi.cpp: one vsync, 1/60 s or 1/NX_TARGET_FPS (Castlevania)
+}  // namespace nx
 #endif
 
 namespace nx::plat {
@@ -110,7 +114,17 @@ void perf_hint_frame(int64_t ns) {
     std::lock_guard lk(g_lock);
     if (g_dirty && !g_tids.empty()) {  // a new thread made part of the frame: a session with all of them
         if (g_session) a.close(g_session);
-        g_session = a.create(a.get_manager(), g_tids.data(), g_tids.size(), 16'666'667);
+        // The target is the frame period: 16.7 ms (NX_TARGET_FPS: 1/<hz>, hle_vi.cpp), or NX_FPS_CAP's / NX_PACE_MS's
+        // when longer (nvn_queue.cpp pace_present), so a capped 30 or 40 is not reported as late and the clocks are
+        // not raised for nothing.
+        static const int64_t target = [] {
+            const int64_t vsync = int64_t(display_period_ns());
+            double ms = 0;
+            if (const char* e = std::getenv("NX_PACE_MS")) ms = std::atof(e);
+            else if (const char* f = std::getenv("NX_FPS_CAP"); f && std::atof(f) > 0) ms = 1000.0 / std::atof(f);
+            return ms * 1e6 > double(vsync) && ms <= 1000.0 ? int64_t(ms * 1e6) : vsync;
+        }();
+        g_session = a.create(a.get_manager(), g_tids.data(), g_tids.size(), target);
         g_dirty = false;
         log("adpf: %s for %zu threads", g_session ? "session made" : "no session", g_tids.size());
     }

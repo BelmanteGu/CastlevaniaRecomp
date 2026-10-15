@@ -67,6 +67,13 @@ if(NOT NX_GEN_PROBE)
     return()
 endif()
 
+# x86-64 desktop builds (Linux, macOS Intel): -march for the generated code, empty (the default) for the compiler's
+# baseline (SSE2, no FMA). The recompiler turns every fmadd/fmla into std::fma (~28k sites in Castlevania's main): on
+# the baseline each one is a call into libm, with x86-64-v3 (Haswell and later: FMA, AVX2, BMI2, LZCNT) one
+# instruction. -ffp-contract=off keeps separate fmul/fadd unfused, as the guest wrote them. Changing it rebuilds all of
+# the generated code. docs/castlevania/studies/performance-1510.md.
+set(NX_HOST_ARCH "" CACHE STRING "x86-64 desktop: -march of the generated code (e.g. x86-64-v3); empty: the default")
+
 foreach(mod main sdk)
     file(GLOB src CONFIGURE_DEPENDS "${NX_GEN_DIR}/${mod}/*.cpp")
     add_library(game_${mod} STATIC ${src})
@@ -78,6 +85,9 @@ foreach(mod main sdk)
                                -march=armv8.2-a+crypto)
     elseif(APPLE OR UNIX)
         target_compile_options(game_${mod} PRIVATE -O2 -fvisibility=hidden)
+        if(NX_HOST_ARCH)
+            target_compile_options(game_${mod} PRIVATE -march=${NX_HOST_ARCH} -ffp-contract=off)
+        endif()
     endif()
 endforeach()
 
@@ -180,7 +190,8 @@ if(ANDROID)
     # Our ANativeActivity_onCreate (platform_android.cpp) runs first, on the UI thread, then calls the glue's.
     set_source_files_properties("${GLUE}/android_native_app_glue.c" PROPERTIES
         COMPILE_DEFINITIONS "ANativeActivity_onCreate=glue_ANativeActivity_onCreate")
-    target_link_libraries(${NX_GAME} PRIVATE game_main game_sdk android log aaudio)
+    # mediandk: AMediaExtractor/AMediaCodec for the Castlevania videos (games/castlevania/video_libmovie.cpp).
+    target_link_libraries(${NX_GAME} PRIVATE game_main game_sdk android log aaudio mediandk)
     target_compile_options(${NX_GAME} PRIVATE -fvisibility=hidden -fno-semantic-interposition -march=armv8.2-a+crypto)
     # The glue's ANativeActivity_onCreate must be exported. 16 KB page alignment: Android 15+ devices with 16 KB pages.
     target_link_options(${NX_GAME} PRIVATE -u ANativeActivity_onCreate -Wl,-z,max-page-size=16384)
@@ -208,6 +219,14 @@ elseif(UNIX)
     target_compile_options(${NX_GAME} PRIVATE -fvisibility=hidden)
     # The SDL3 we built lives next to the build: find it at run time without LD_LIBRARY_PATH.
     set_target_properties(${NX_GAME} PROPERTIES BUILD_RPATH "${CMAKE_SOURCE_DIR}/private/third_party/SDL3/install/lib")
+    # FFmpeg 8 headers for games/castlevania/video_libmovie.cpp (NX_VIDEO=1; the libraries are dlopen'ed at run time).
+    # Without them that file builds without the decoder and the video stub plays.
+    set(NX_FFMPEG_INCLUDE "${CMAKE_SOURCE_DIR}/private/third_party/ffmpeg-8.0.1-headers" CACHE PATH
+        "FFmpeg 8 headers (libavformat/avformat.h ...), only for the Castlevania videos")
+    if(EXISTS "${NX_FFMPEG_INCLUDE}/libavformat/avformat.h")
+        set_source_files_properties("${NX_GAME_DIR}/video_libmovie.cpp" PROPERTIES
+            INCLUDE_DIRECTORIES "${NX_FFMPEG_INCLUDE}")
+    endif()
 else()
     add_executable(${NX_GAME} ${NX_RUNTIME_SOURCES} runtime/src/platform_win.cpp runtime/src/memguard_win.cpp)
     target_include_directories(${NX_GAME} PRIVATE runtime/include runtime/src "${NX_GAME_DIR}" "${NX_VULKAN_SDK}/Include")

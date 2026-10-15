@@ -51,20 +51,20 @@ void set_guest_env(const char* name, const char* value) {
 void castlevania_video_stub_install();  // video_stub.cpp
 void castlevania_eh_install();          // managed_exceptions.cpp
 void castlevania_guest_stdout_install(); // guest_stdout.cpp
+void castlevania_display_size_install(); // display_size.cpp (NX_DISPLAY_RES: widescreen)
+void castlevania_frame_rate_install();   // frame_rate.cpp (NX_TARGET_FPS: above 60 / 30)
 
 void game::after_init() {
     if (!std::getenv("NX_GC")) set_guest_env("GC_DONT_GC", "1");
     castlevania_video_stub_install();
     castlevania_eh_install();
     castlevania_guest_stdout_install();
+    castlevania_display_size_install();
+    castlevania_frame_rate_install();
 }
 void game::renderer_start() {}
 void game::first_frame() {}
 
 }  // namespace nx
 
-void main_00D37234_orig(nx::CPU& c);
-
-// The Unity-Switch player's display size table (1280x720 / 1920x1080): NX_DISPLAY_RES (display_size.cpp, still to
-// rebuild) answers another size here.
-void nx_hook_main_00D37234(nx::CPU& c) { main_00D37234_orig(c); }
+// The display size table's hook (nx_hook_main_00D37234, --hook-wrap 0xd37234) lives in display_size.cpp.

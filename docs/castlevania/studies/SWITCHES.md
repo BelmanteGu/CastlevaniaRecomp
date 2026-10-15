@@ -67,7 +67,13 @@ Shaders: `spirv-cross private/wonder/spirv/<hash>.spv --version 450` shows the t
 | `NX_STAGING_RING=1` | big texture uploads through the upload ring, as before DEBUG-2 #72 (bisecting) | nvn_upload.cpp |
 | `NX_PIPELINE_CACHE=0` | no on-disk pipeline cache (DEBUG-2 #73) | nvn_pipeline_cache.cpp |
 | `NX_PIPELINED=0..4` | Windows/Android: synchronous by default; 1..4 turns pipelined fences on (macOS default; DEBUG-2 #76) | nvn_frames.cpp |
-| `NX_REPLAY_THREAD=0|1` | Dedicated replay: default on for Odyssey/Castlevania, off for Wonder; 0 restores inline replay | nvn_worker.cpp, games/*/game.cpp |
+| `NX_REPLAY_THREAD=0|1` | Dedicated replay: default on for Castlevania (demo and full game), off for the other games of this tree; 0 restores inline replay | nvn_worker.cpp (rebuild: `game::is_castlevania()`, performance-1510.md) |
+| `NX_FPS_CAP=<fps>` / `NX_PACE_MS=<ms>` | fixed frame pacing (e.g. 30, 40, 45): presents never closer than that period nor than the game's interval; on Android also the ADPF target. Unset: the game's interval only | nvn_queue.cpp, perf_hint.cpp (mobile-performance-1510.md) |
+| `NX_TARGET_FPS=<hz>` | Castlevania (demo and full): run above the Switch's 60/30. The vsync event the Unity player waits on ticks at `<hz>` (30..360), a present interval is 1/`<hz>` and the game's interval 2 becomes 1, the game's `Application.targetFrameRate` requests (30 in every room) are answered -1, the ADPF target follows, and on Android the window asks the panel for `<hz>` (`ANativeWindow_setFrameRate`, Android 11+). `60` = 60 also in gameplay (the Switch game targets 30 there). Unset or 0: off (Switch pacing). Ignored for the other games (they count vsyncs). `NX_FPS_CAP` still caps below it | hle_vi.cpp, nvn_queue.cpp, perf_hint.cpp, platform_android.cpp, games/castlevania*/frame_rate.cpp (fps-unlock-1510.md) |
+| `NX_AFFINITY=0..3` | Android: 1 replay thread on the fastest cluster and game main on the middle ones; 2 both off the small cores; 3 game main on the fastest, replay on the middle ones (Castlevania's default); 0 the scheduler (other games' default) | frame_stats.cpp (mobile-performance-1510.md) |
+| `NX_RING_DEVICE=1` | experiment: the upload ring (vertex/index/uniform copies) in device-local host-visible memory (resizable BAR, heap >= 1 GiB) instead of system memory; leave off for games with many compute write-backs (performance-1510.md) | nvn_caps.cpp |
+| `NX_LOG_MISSING_PROFILER=1` | Castlevania: log the silenced `nnProfilerRecordHeartbeat` / `_ZTH15gDeferredAction` calls again | games/castlevania*/silent_imports.cpp |
+| CMake `-DNX_HOST_ARCH=x86-64-v3` | Linux/macOS x86-64: `-march` (+ `-ffp-contract=off`) of the generated code; empty by default (baseline x86-64: every `std::fma`, `floor`, `ceil`, `trunc` is a libm call). Windows already builds with `/arch:AVX2` (= haswell). Rebuilds all generated code (performance-1510.md) | CMakeLists.txt |
 | `NX_CMD_REGION_OLD=1` | command memory keyed by the `NVNmemoryPool*` plus offset again, as before DEBUG-2 #90 (lists of one pool dropped by another's: exploded geometry); logs the first 5 such drops | nvn_cmd.cpp |
 | `NX_HANDLES_OLD=1` | the command-list safety net counts every list ever recorded again, as before DEBUG-2 #91 (live lists not called for ~2^18 recordings dropped: the world map lavender with black wedges after 3+ minutes in a course) | nvn_cmd.cpp |
 | `NX_KEEP_HANDLES=<n>` | the safety net's limit of live command lists (default 262144) | nvn_cmd.cpp |
@@ -108,3 +114,10 @@ Files: `snap.txt` (every draw, clear and copy in order: programs, targets, state
 | `NX_FXAA=1` (config `fxaa`) | FXAA 3.11 (preset 39) on the scene before the upscale; the UI is not smoothed |
 | `NX_FXAA_SUBPIX=<f>` / `NX_FXAA_EDGE` / `NX_FXAA_EDGE_MIN` | FXAA parameters, defaults 0.75 / 0.166 / 0.0833 |
 | `NX_FSR_TIME=1` | logs GPU ms of the scene stage (FXAA, EASU) and the present stage every 600 frames |
+
+## Castlevania widescreen (games/castlevania{,-full}/display_size.cpp; studies/widescreen-1510.md)
+| Switch | Effect |
+|---|---|
+| `NX_DISPLAY_RES=<w>x<h>` (config `display_res`) | the game's display size: the 1920x1080 size table, window textures, backbuffer RenderSurface and screen size getters answer `<w>x<h>` (other 16:9 sizes scaled by the same factors). Hor+ |
+| `NX_DISPLAY_RES=auto` | 1080 high, as wide as the screen (Android) or the window (PC: `NX_RESOLUTION`), clamped to 16:9..32:9. **Default on Android** |
+| `NX_DISPLAY_RES=off` | 16:9 as on the Switch. **Default on PC** (until verified there) |

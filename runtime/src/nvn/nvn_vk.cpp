@@ -283,7 +283,7 @@ bool make_surface() {
     // Castlevania's window textures are RGBA8_SRGB: blitted into a UNORM swapchain the bytes stay encoded and the image
     // came out as ref^2.2 (far too dark). An sRGB swapchain keeps the picture. NX_SC_SRGB=0/1 forces it off/on.
     const char* srgb_env = std::getenv("NX_SC_SRGB");
-    bool srgb = srgb_env ? srgb_env[0] != '0' : std::strcmp(game::kInfo.id, "castlevania") == 0;
+    bool srgb = srgb_env ? srgb_env[0] != '0' : game::is_castlevania();
     if (srgb)
         g_sc_format = offered(VK_FORMAT_B8G8R8A8_SRGB)   ? VK_FORMAT_B8G8R8A8_SRGB
                       : offered(VK_FORMAT_R8G8B8A8_SRGB) ? VK_FORMAT_R8G8B8A8_SRGB
@@ -565,7 +565,7 @@ void gpu_submit(const std::vector<std::shared_ptr<CmdList>>& lists, std::shared_
     // Render targets persist between submits on the hardware: Unity (Castlevania) sets them in one submit and draws in
     // the next; starting each submit with none dropped those draws. Other games start fresh, as before;
     // NX_TARGETS_FRESH=1 restores that for Castlevania too.
-    static const bool persist = std::strcmp(game::kInfo.id, "castlevania") == 0 && !std::getenv("NX_TARGETS_FRESH");
+    static const bool persist = game::is_castlevania() && !std::getenv("NX_TARGETS_FRESH");
     static Targets last;
     Targets st = persist ? last : Targets{};
     for (size_t k = 0; k < lists.size(); k++) {
