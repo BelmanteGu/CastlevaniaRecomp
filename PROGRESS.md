@@ -12,11 +12,29 @@ Living log, newest first. Dates are 2026. The original port (05/10-08/10, code l
 |---|---|---|
 | Linux PC (RTX 3050) | splash, title over Notre-Dame, menu, loading screen, video skipped (stub); played by the user ("everything rendered nicely") at 14-23 fps while two builds ran | splash, title, menu, Prologue (stub), **3D boat cutscene with water, Trevor/Rose dialogue**, ~50 fps, 180 s without a crash |
 | Managed exceptions | D+ capture in the running binary; landing-pad build regenerated, build stopped at 1,256/1,705 objects (the user moved the machine to the full game) | the game's own catch/finally run (`--landing-pads` + the SDK unwinder): `unwind #n: resume at ...` |
-| Android (Galaxy S23) | the original APK of 08/10 (lost code) | **APK built** (`private/apk/castlevania-full.apk`, 123 MB, arm64, minSdk 30): on-device NSP + keys importer, recovered launcher; **not run on a phone yet** |
+| Android (Galaxy S23) | the original APK of 08/10 (lost code) | **two APKs built** (`private/apk/castlevania-full-otimizado.apk` and `-desbloqueado.apk`, 123 MB each, arm64, minSdk 30): on-device NSP + keys importer, recovered launcher; **not run on a phone yet** |
 | Video (story clips) | stub (skipped) | stub; `NX_VIDEO=1` decoder written (FFmpeg on PC, AMediaCodec on Android), not run |
 | Widescreen | written (`NX_DISPLAY_RES`), not run | written; size-table hook in the regenerated main, not run |
-| Frame rate | game targets 30 in gameplay; `NX_TARGET_FPS` unlock written, not run | same |
-| Performance | replay thread default (written after the user's session), x86-64-v3 option, mobile plan | same; ~50 fps on the PC with nothing else running |
+| Frame rate | game targets 30 in gameplay; `NX_TARGET_FPS` unlock written, not run | **unlocked on the PC: ~80 fps (was 60), same game speed** (`NX_TARGET_FPS=120`) |
+| Performance | replay thread default (written after the user's session), x86-64-v3 option, mobile plan | **60 fps steady on the PC** (replay thread; was ~50) |
+
+## 15/10 (evening): optimized and unlocked APKs
+
+- PC, full game, same scene and input script, 120 s each (RTX 3050, nothing else running):
+
+  | Run | fps (60-frame windows) |
+  |---|---|
+  | defaults (replay thread on) | 60 steady (was ~50 before the replay thread) |
+  | `NX_PIPELINED=2` | 60 steady, no artefacts |
+  | `NX_PIPELINED=2 NX_TARGET_FPS=120` | ~80 (78-81): the 60 cap is gone, the GPU/CPU now limit |
+
+  With the unlock the game asks `Application.targetFrameRate = 30` at each room and gets -1; both runs reach the same
+  line of the dialogue at the same input times: game speed unchanged (`docs/media/rebuild/full-04-60fps-vs-unlocked.jpg`,
+  left 60 fps, right unlocked).
+- APK variants: `assets/variant.txt` holds the variant's defaults, read by the runtime after `config.txt` (a key the
+  player set still wins, so switching APKs over an install works): **otimizado** = `NX_PIPELINED=2 NX_AFFINITY=3` (the
+  S23-measured defaults); **desbloqueado** = the same + `NX_TARGET_FPS=120` (the panel is asked for 120 Hz).
+  `VARIANT=otimizado|desbloqueado tools/build_castlevania_apk.sh apk`.
 
 ## 15/10 (afternoon): full game in 3D on Linux, the APK
 

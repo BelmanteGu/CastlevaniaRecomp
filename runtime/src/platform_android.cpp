@@ -7,6 +7,7 @@
 //   <files>/user/...                  saves
 //   <files>/config.txt                optional: resolution=WxH
 #include <aaudio/AAudio.h>
+#include <android/asset_manager.h>
 #include <android/log.h>
 #include <android/native_window.h>
 #include <android/window.h>
@@ -597,6 +598,25 @@ extern "C" void android_main(android_app* app) {
             auto eq = line.find('=');
             if (line.rfind("NX_", 0) == 0 && eq != std::string::npos)
                 setenv(line.substr(0, eq).c_str(), line.substr(eq + 1).c_str(), 0);
+        }
+        // Then the APK's own defaults (assets/variant.txt, same format): what a build variant turns on (the
+        // "unlocked" APK: NX_TARGET_FPS=120) whatever config.txt an earlier install left; config.txt still wins for a
+        // key it sets. Missing in other games' APKs.
+        if (AAsset* a = AAssetManager_open(app->activity->assetManager, "variant.txt", AASSET_MODE_BUFFER)) {
+            std::string text(static_cast<const char*>(AAsset_getBuffer(a)), size_t(AAsset_getLength(a)));
+            AAsset_close(a);
+            size_t at = 0;
+            while (at < text.size()) {
+                size_t end = text.find('\n', at);
+                std::string line = text.substr(at, end == std::string::npos ? std::string::npos : end - at);
+                at = end == std::string::npos ? text.size() : end + 1;
+                while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+                auto eq = line.find('=');
+                if (line.rfind("NX_", 0) == 0 && eq != std::string::npos) {
+                    setenv(line.substr(0, eq).c_str(), line.substr(eq + 1).c_str(), 0);
+                    nx::log("platform: APK default %s", line.c_str());
+                }
+            }
         }
         setenv("NX_HANDHELD", "1", 0);
     }

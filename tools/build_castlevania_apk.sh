@@ -26,6 +26,11 @@ game=castlevania-full
 pkg=io.github.belmantegu.castlevaniarecomp.full
 build="$root/private/$game/build-android"
 out="$root/private/apk"
+# VARIANT=otimizado|desbloqueado: the APK's own defaults (assets/variant.txt, read by platform_android.cpp after
+# config.txt, so a key the player set still wins) and the file name. otimizado: the S23-measured settings only;
+# desbloqueado: the same plus NX_TARGET_FPS=120 (frame rate above the game's 30/60, game speed kept: fps-unlock-1510.md).
+variant="${VARIANT:-}"
+apk_name="$game${variant:+-$variant}"
 stage="$out/stage-$game"
 jobs=${JOBS:-10}
 steps=${*:-lib importer apk}
@@ -79,6 +84,12 @@ for step in $steps; do
         rm -rf "$stage/assets"
         cp -r android/castlevania/assets "$stage/assets"
         cp android/castlevania/config.txt "$stage/assets/config.txt"
+        case "$variant" in
+            "") ;;
+            otimizado) printf '%s\n' "NX_PIPELINED=2" "NX_AFFINITY=3" > "$stage/assets/variant.txt" ;;
+            desbloqueado) printf '%s\n' "NX_PIPELINED=2" "NX_AFFINITY=3" "NX_TARGET_FPS=120" > "$stage/assets/variant.txt" ;;
+            *) echo "unknown VARIANT $variant" >&2; exit 2 ;;
+        esac
         spirv="$root/private/$game/spirv"
         if [ -f "$spirv/results.tsv" ]; then
             python3 -I - "$spirv" "$stage/assets/spirv.zip" "$stage/assets/spirv.id" <<'EOF'
@@ -120,10 +131,10 @@ EOF
         fi
         mkdir -p "$out"
         JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH" "$bt/apksigner" sign --ks "$ks" --ks-pass pass:android \
-            --key-pass pass:android --out "$out/$game.apk" "$stage/aligned.apk"
-        JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH" "$bt/apksigner" verify "$out/$game.apk"
-        "$bt/aapt2" dump badging "$out/$game.apk" | head -3
-        echo "APK: $out/$game.apk ($(du -h "$out/$game.apk" | cut -f1)); install: $sdk/platform-tools/adb install -r $out/$game.apk"
+            --key-pass pass:android --out "$out/$apk_name.apk" "$stage/aligned.apk"
+        JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH" "$bt/apksigner" verify "$out/$apk_name.apk"
+        "$bt/aapt2" dump badging "$out/$apk_name.apk" | head -3
+        echo "APK: $out/$apk_name.apk ($(du -h "$out/$apk_name.apk" | cut -f1)); install: $sdk/platform-tools/adb install -r $out/$apk_name.apk"
         ;;
     *) echo "unknown step $step" >&2; exit 2 ;;
     esac

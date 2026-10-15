@@ -7,7 +7,7 @@ translated shaders, so the APK is for your private use: do not share it.
 
 | | |
 |---|---|
-| APK | `private/apk/castlevania-full.apk` (built by `tools/build_castlevania_apk.sh`) |
+| APK | two variants (built by `VARIANT=... tools/build_castlevania_apk.sh apk`), install ONE: `private/apk/castlevania-full-otimizado.apk` (the S23-measured settings: pipelined 2, game on the prime core; the game's own 30/60) or `private/apk/castlevania-full-desbloqueado.apk` (the same + frame rate unlocked up to 120 Hz, game speed kept). Same package: installing one over the other with `adb install -r` keeps the imported data and saves |
 | Package | `io.github.belmantegu.castlevaniarecomp.full` (installs next to the demo build, which is `io.github.belmantegu.castlevaniarecomp`) |
 | Phone | arm64, Android 11+ (API 30), Vulkan 1.3; tested target: Galaxy S23 (SM-S911B) |
 | Data folder | `Android/data/io.github.belmantegu.castlevaniarecomp.full/files/` (the app's own folder: no permission needed; removed on uninstall, kept on `adb install -r`) |
@@ -17,7 +17,7 @@ translated shaders, so the APK is for your private use: do not share it.
 Either:
 
 - USB debugging on, the phone on the PC's USB, then
-  `../Diablo3/tools/android-sdk/sdk/platform-tools/adb install -r private/apk/castlevania-full.apk`
+  `../Diablo3/tools/android-sdk/sdk/platform-tools/adb install -r private/apk/castlevania-full-otimizado.apk`
   (`-r` keeps the imported data and saves when updating), or
 - copy `castlevania-full.apk` to the phone (Downloads), open it with the Files app and allow "install unknown apps"
   for the Files app when Android asks.
@@ -97,7 +97,7 @@ check by size and only rewrites what is missing.
 ```
 tools/build_castlevania_apk.sh lib        # NDK build of the game (~1,900 units, about 1.5 h at -j10), under flock
 tools/build_castlevania_apk.sh importer   # libnximport.so (seconds)
-tools/build_castlevania_apk.sh apk        # launcher + libs + spirv.zip + config -> private/apk/castlevania-full.apk
+tools/build_castlevania_apk.sh apk        # launcher + libs + spirv.zip + config -> private/apk/castlevania-full-otimizado.apk
 LAUNCHER_ONLY=1 tools/build_castlevania_apk.sh importer apk   # without the game library (launcher/import test)
 ```
 
