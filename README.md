@@ -99,6 +99,18 @@ card ("Iniciar"), 60 s without a crash, no managed exception. Not yet driven pas
   texture/sampler handles at c[2] words 90 + 2n / 346 + 2n.</em>
 </p>
 
+<p align="center">
+  <img src="docs/media/rebuild/home-before-menu-black.jpg" alt="Menu over black" width="290">
+  <img src="docs/media/rebuild/home-after-title.jpg" alt="Title over Notre-Dame" width="290">
+  <img src="docs/media/rebuild/r04-linux-loading-screen.jpg" alt="Loading screen" width="290">
+  <br>
+  <em>Left: the menu over black. 506 separate texture/sampler pairs in 293 shaders name the sampler first; rejected,
+  URP's colour-grading LUT builder read 0 from its curves and the LUT mapped every colour to black, and the title's
+  particles drew solid red quads. Middle: with the pair accepted in either order (`9e1815a`), the title as on the
+  Switch. Right: the loading screen after New Game, right (its glyphs and artwork were a defect of the original port).
+  Study: <a href="docs/castlevania/studies/title-background-1510.md">title-background-1510.md</a>.</em>
+</p>
+
 ## Evolution in pictures (original port)
 
 ### 1. First frames (PC)
