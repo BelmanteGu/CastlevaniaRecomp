@@ -103,20 +103,21 @@ void set_c0_offset(NvnMeaning& m, ShaderStage stage, int byte_offset) {
 
 // Ryujinx names a texture made of a separate texture and a separate sampler handle with packed slots and offsets
 // (TextureHandle.PackSlots/PackOffsets): slots = cbuf0 | (cbuf1 + 1) << 16, offsets = word0 | word1 << 14 | type << 28,
-// type 1 = SeparateSamplerHandle. NVN keeps separate texture handle n in c[2] word 88 + 2n (128 of them) and separate
-// sampler handle n at word 344 + 2n (Castlevania's shaders: words 90/346, 92/348, 94/350 for n = 1, 2, 3).
+// type 1 = SeparateSamplerHandle. NVN keeps separate texture handle n in c[2] word 90 + 2n (128 of them) and separate
+// sampler handle n right after, at word 346 + 2n: Castlevania's shaders read 90/346, 92/348, 94/350 and Unity binds
+// texture and sampler n = 0, 1, 2 to them (traced binds; bases 88/344 sampled the wrong slot, a LUT in every blit).
 bool set_separate_handle(NvnMeaning& m, uint32_t slots, uint32_t offsets) {
     int cb0 = int(slots & 0xFFFF), cb1 = int(slots >> 16) - 1;
     int w0 = int(offsets & 0x3FFF), w1 = int((offsets >> 14) & 0x3FFF), type = int(offsets >> 28);
     if (type != 1 || cb0 != 2 || cb1 != 2) return false;
-    if (w0 < 88 || (w0 - 88) % 2 || (w0 - 88) / 2 >= 128 || w1 < 344 || (w1 - 344) % 2 || (w1 - 344) / 2 >= 32)
+    if (w0 < 90 || (w0 - 90) % 2 || (w0 - 90) / 2 >= 128 || w1 < 346 || (w1 - 346) % 2 || (w1 - 346) / 2 >= 32)
         return false;
     m.default_bank = false;
     m.bank = 2;
     m.word = w0;
     m.source = NvnSource::SeparateBinding;
-    m.index = (w0 - 88) / 2;
-    m.sampler_index = (w1 - 344) / 2;
+    m.index = (w0 - 90) / 2;
+    m.sampler_index = (w1 - 346) / 2;
     return true;
 }
 

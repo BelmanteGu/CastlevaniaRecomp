@@ -96,7 +96,7 @@ enum class NvnSource : uint8_t {
     SamplerBinding,   // texture whose handle is c[2] byte 0x20 + 8n: nvnCommandBufferBindTexture(stage, n)
     ImageBinding,     // image whose handle is c[2] byte 0x120 + 8n: nvnCommandBufferBindImage(stage, n) (inferred)
     HandleInUniform,  // texture whose handle the game wrote into uniform block `index` (c[bank]), at byte word * 4
-    SeparateBinding,  // separate texture `index` (c[2] word 88 + 2n) with separate sampler `sampler_index` (word 344 + 2n)
+    SeparateBinding,  // separate texture `index` (c[2] word 90 + 2n) with separate sampler `sampler_index` (word 346 + 2n)
 };
 
 struct NvnMeaning {

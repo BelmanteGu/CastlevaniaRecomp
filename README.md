@@ -15,8 +15,9 @@ natively on a PC.
 > **Rebuild in progress (2026-10-15).** The original port (05/10-08/10: title, menus, loading, the Prologue cutscene,
 > water, widescreen and FSR 1 + FXAA on PC, the title on a Galaxy S23) lived on two `SwitchGamesRecomp` branches that
 > were never pushed and are lost. This repository rebuilds it from the shared Switch runtime of
-> [SuperMarioOdysseyRecomp](https://github.com/BelmanteGu/SuperMarioOdysseyRecomp) and the project's notes. Today it
-> compiles; **it has not been run yet.** The full account is in [docs/castlevania/REBUILD.md](docs/castlevania/REBUILD.md).
+> [SuperMarioOdysseyRecomp](https://github.com/BelmanteGu/SuperMarioOdysseyRecomp) and the project's notes. **It runs
+> natively on Linux (RTX 3050) since 15/10: the Evil Empire splash and the title card render.** The full account is in
+> [docs/castlevania/REBUILD.md](docs/castlevania/REBUILD.md).
 
 Sister projects: [SuperMarioWonderRecomp](https://github.com/BelmanteGu/SuperMarioWonderRecomp),
 [SuperMarioOdysseyRecomp](https://github.com/BelmanteGu/SuperMarioOdysseyRecomp) (the runtime this repository was cut
@@ -44,11 +45,12 @@ from), [SwitchGamesRecomp](https://github.com/BelmanteGu/SwitchGamesRecomp) (the
 | Widescreen 2340x1080, FSR 1 + FXAA | worked on PC for the title and the cutscene |
 | Video, garbage collector | video stubbed (clips not decoded); Boehm GC kept off |
 
-### The rebuild (2026-10-15, this repository, HEAD `fce799e`)
+### The rebuild (2026-10-15, this repository)
 
-State: **compiling** (`sdk` built, `main` being regenerated with both wrapped hooks). **Rebuilt** = committed here
-(commit id); **To redo** = not written yet. Nothing is verified at run time yet. The rows are the fix table of the
-[playbook](docs/castlevania/studies/UNITY-SWITCH-PLAYBOOK.md).
+State: **runs on Linux**: boot, IL2CPP, 1,900 asset files and bundles loaded, FMOD, the Evil Empire splash and the title
+card ("Iniciar"), 60 s without a crash, no managed exception. Not yet driven past the title (no input script run).
+**Rebuilt** = committed here (commit id); **To redo** = not written yet. The rows are the fix table of the
+[playbook](docs/castlevania/studies/UNITY-SWITCH-PLAYBOOK.md), then what the rebuild found that the original did not need.
 
 | # | Fix (original port) | State here |
 |---|---|---|
@@ -78,7 +80,24 @@ State: **compiling** (`sdk` built, `main` being regenerated with both wrapped ho
 | - | Widescreen (`NX_DISPLAY_RES`, `display_size.cpp`) | **To redo**; the `0xd37234` hook is in place as a pass-through |
 | - | FSR 1 + FXAA 3.11 | **To redo** (the FSR 1 present stage can be ported from Wonder's `nvn_present.cpp`) |
 | - | Android: texture structs below the module base, packaging, launcher | **To redo** |
-| - | Linux host (SDL3, SDL Vulkan surface, memory guard) | **New** `61ce342` (the original port ran on Windows and Android) |
+| - | Linux host (SDL3, SDL Vulkan surface, memory guard, libatomic) | **New** `61ce342`, `5f7d73e` (the original port ran on Windows and Android) |
+| R1 | `Could not open rom:/Data/Managed/Metadata/global-metadata.dat`: musl `open()` asks `nn::fs::IsPathMounted`, then `GetPathLengthMax`/`GetUtf16PathLengthMax`, which knew nothing of the HLE mounts | **New** `5f7d73e` (`hle_fs.cpp`) |
+| R2 | Crash in `nn::hid::GetTouchScreenStates<16>` (SDK 19 forms: touch, six-axis, controller colour) | **New** `5f7d73e` (`hle_hid.cpp`) |
+| R3 | Every material drawn with Unity's magenta error shader | **New** `5f7d73e`: the base answered `nvnDeviceGetInteger` from the NVN 53 (Odyssey) table; NVN 55 games now get the SDK 16 driver's |
+| R4 | Every sampled texture black, then the wrong one (a LUT in every blit) | **New** `5f7d73e` + next commit: separate texture/sampler handles (`nvnDeviceGetSeparate*Handle`, `BindSeparateTexture/Sampler`), Ryujinx's packed names `t_cb196610_<offsets>` decoded, c[2] words 90 + 2n (textures) and 346 + 2n (samplers) |
+
+## Evolution in pictures (the rebuild, Linux)
+
+<p align="center">
+  <img src="docs/media/rebuild/r01-linux-first-title-card.jpg" alt="First picture on Linux" width="290">
+  <img src="docs/media/rebuild/r02-linux-evil-empire-splash.jpg" alt="Evil Empire splash" width="290">
+  <img src="docs/media/rebuild/r03-linux-title-card.jpg" alt="Title card" width="290">
+  <br>
+  <em>15/10, native Linux build. Left: the first picture, once the NVN 55 device table stopped Unity from replacing
+  every shader with its magenta error shader: the title card's shape, sampled from the wrong textures (separate handles
+  read 2 words too early). Middle: the Evil Empire splash. Right: the title card and "Iniciar" (Start) with the separate
+  texture/sampler handles at c[2] words 90 + 2n / 346 + 2n.</em>
+</p>
 
 ## Evolution in pictures (original port)
 

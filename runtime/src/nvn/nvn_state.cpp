@@ -103,6 +103,12 @@ void BindTexture(CPU& c) {
 // NVNseparateSamplerHandle), and the plural forms (cmd, stage, first, count, const handle*). Unity (Castlevania) binds
 // every texture this way; as logging stubs every sampled texture was the dummy (black title).
 void bind_separate(CPU& c, Cmd::Op op, int stage, int index, uint64_t handle) {
+    static const bool trace = std::getenv("NX_TRACE_SEPARATE") != nullptr;  // the first 400 separate binds
+    static std::atomic<int> n{0};
+    if (trace && n++ < 400)
+        log("nvn: bind separate %s stage %d index %d handle %llx into cmd %llx (lr %s)",
+            op == Cmd::BindSeparateTexture ? "texture" : "sampler", stage, index, (unsigned long long)handle,
+            (unsigned long long)c.x[0], describe(c.x[30]).c_str());
     Cmd cmd{op};
     cmd.i[0] = stage, cmd.i[1] = index;
     cmd.a[0] = handle;
