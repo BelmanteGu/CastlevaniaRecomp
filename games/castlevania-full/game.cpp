@@ -72,6 +72,8 @@ void castlevania_eh_install();          // managed_exceptions.cpp
 void castlevania_guest_stdout_install(); // guest_stdout.cpp
 void castlevania_display_size_install(); // display_size.cpp (NX_DISPLAY_RES: widescreen)
 void castlevania_frame_rate_install();   // frame_rate.cpp (NX_TARGET_FPS: above 60 / 30)
+void castlevania_font_install();         // font.cpp (the PC text font; NX_SWITCH_FONT=1: the Switch's)
+void castlevania_scene_scale_install();  // scene_scale.cpp (NX_SCENE_SCALE: URP render scale of the 3D scene)
 
 void game::after_init() {
     if (!std::getenv("NX_GC")) set_guest_env("GC_DONT_GC", "1");
@@ -80,6 +82,8 @@ void game::after_init() {
     castlevania_guest_stdout_install();
     castlevania_display_size_install();
     castlevania_frame_rate_install();
+    castlevania_scene_scale_install();
+    castlevania_font_install();
 }
 void game::renderer_start() {}
 void game::first_frame() {}

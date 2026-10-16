@@ -12,6 +12,7 @@
 #include <cstring>
 #include <set>
 
+#include "nvn_aa.h"
 #include "nvn_draw_state.h"
 #include "platform.h"
 
@@ -302,6 +303,8 @@ bool draw(VkCommandBuffer cb, const Targets& t, uint32_t mode, bool indexed, con
     }
     // Textures first: an upload or a layout change cannot happen inside the render pass.
     uint32_t gathered = gather_textures(*shaders);
+    // The scene's blit into the window texture reads the scene stage's output (FXAA / FSR 1, nvn_aa.cpp).
+    const bool scene_stage = fs && scene_aa_on() && scene_aa_apply(cb, t, fs->hash);
     // A pass that neither tests nor writes depth but keeps its depth image bound while sampling that same image (the
     // world map's depth-to-colour linearization, fs 0aa56d1b): on Metal the image is then attached and read in one
     // encoder, which is undefined, and the copy came out 0 everywhere; the composite then took the player for
@@ -334,6 +337,7 @@ bool draw(VkCommandBuffer cb, const Targets& t, uint32_t mode, bool indexed, con
     }
 
     build_sets(cb, *shaders, layout);
+    if (scene_stage) scene_aa_clear();
     // Vertex and index data before the pass begins: a range a dispatch of this submit wrote may need a GPU copy
     // (nvn_written.cpp), which cannot be recorded inside a pass.
     DrawInputs in;

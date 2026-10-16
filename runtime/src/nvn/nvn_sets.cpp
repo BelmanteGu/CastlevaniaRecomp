@@ -9,6 +9,7 @@
 #include <memory>
 #include <string>
 
+#include "nvn_aa.h"
 #include "nvn_draw_state.h"
 
 namespace nx::nvn::replay {
@@ -508,6 +509,8 @@ void build_sets(VkCommandBuffer cb, const std::vector<const ShaderInfo*>& shader
         ii.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         ii.imageView = r.texture ? sampled_view(cb, r.texture, b->image, &r.view, &ii.imageLayout)
                                  : dummy_view(cb, b->image);
+        if (r.texture && r.texture == g_sampled_override.texture)  // the scene stage's output (nvn_aa.cpp)
+            ii.imageView = g_sampled_override.view, ii.imageLayout = g_sampled_override.layout;
         ii.sampler = r.vk_sampler ? r.vk_sampler : sampler_for(r.sampler, b->image.depth);
         images.push_back(ii);
         VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
