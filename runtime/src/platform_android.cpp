@@ -432,15 +432,22 @@ void request_frame_rate(ANativeWindow* w) {
     if (!w || fps <= 0) return;
     using WithStrategy = int32_t (*)(ANativeWindow*, float, int8_t, int8_t);
     using Plain = int32_t (*)(ANativeWindow*, float, int8_t);
-    static const auto with_strategy =
-        reinterpret_cast<WithStrategy>(dlsym(RTLD_DEFAULT, "ANativeWindow_setFrameRateWithChangeStrategy"));
-    static const auto plain = reinterpret_cast<Plain>(dlsym(RTLD_DEFAULT, "ANativeWindow_setFrameRate"));
+    // Looked up in libandroid.so itself: RTLD_DEFAULT found neither on the Galaxy S23 (Android 16; the app's linker
+    // namespace), so the request was never made ("not available before Android 11" in the log).
+    static void* libandroid = [] {
+        void* h = dlopen("libandroid.so", RTLD_NOW | RTLD_NOLOAD);
+        return h ? h : dlopen("libandroid.so", RTLD_NOW);
+    }();
+    static const auto with_strategy = reinterpret_cast<WithStrategy>(
+        libandroid ? dlsym(libandroid, "ANativeWindow_setFrameRateWithChangeStrategy") : nullptr);
+    static const auto plain =
+        reinterpret_cast<Plain>(libandroid ? dlsym(libandroid, "ANativeWindow_setFrameRate") : nullptr);
     constexpr int8_t kCompatDefault = 0, kChangeAlways = 1;
     int32_t r = with_strategy ? with_strategy(w, float(fps), kCompatDefault, kChangeAlways)
                 : plain       ? plain(w, float(fps), kCompatDefault)
                               : -1;
     nx::log("display: frame rate %d Hz requested for the window (%s) -> %d", fps,
-            with_strategy ? "setFrameRateWithChangeStrategy" : plain ? "setFrameRate" : "not available before Android 11",
+            with_strategy ? "setFrameRateWithChangeStrategy" : plain ? "setFrameRate" : "not found in libandroid.so",
             r);
 }
 
