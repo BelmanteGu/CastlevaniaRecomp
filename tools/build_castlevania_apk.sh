@@ -86,8 +86,8 @@ for step in $steps; do
         cp android/castlevania/config.txt "$stage/assets/config.txt"
         case "$variant" in
             "") ;;
-            otimizado) printf '%s\n' "NX_PIPELINED=2" "NX_AFFINITY=3" > "$stage/assets/variant.txt" ;;
-            desbloqueado) printf '%s\n' "NX_PIPELINED=2" "NX_AFFINITY=3" "NX_TARGET_FPS=120" > "$stage/assets/variant.txt" ;;
+            otimizado) printf '%s\n' "NX_PIPELINED=2" "NX_AFFINITY=3" "NX_VIDEO=1" > "$stage/assets/variant.txt" ;;
+            desbloqueado) printf '%s\n' "NX_PIPELINED=2" "NX_AFFINITY=3" "NX_VIDEO=1" "NX_TARGET_FPS=120" > "$stage/assets/variant.txt" ;;
             *) echo "unknown VARIANT $variant" >&2; exit 2 ;;
         esac
         spirv="$root/private/$game/spirv"

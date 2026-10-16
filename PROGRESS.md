@@ -18,6 +18,28 @@ Living log, newest first. Dates are 2026. The original port (05/10-08/10, code l
 | Frame rate | game targets 30 in gameplay; `NX_TARGET_FPS` unlock written, not run | **unlocked on the PC: ~80 fps (was 60), same game speed** (`NX_TARGET_FPS=120`) |
 | Performance | replay thread default (written after the user's session), x86-64-v3 option, mobile plan | **60 fps steady on the PC** (replay thread; was ~50) |
 
+## 16/10: phone fixes, picture quality, the intro video, a new APK
+
+- **Phone profile** (S23, simpleperf, gameplay): GPU fence wait 0.05 ms, the game's main thread ~83% busy on the X3
+  core: CPU-bound. Fixed from it: the system tick reads the ARM counter (clock_gettime was 4.5% of the main thread),
+  NVN proc names cached per thread (~3%), the 120 Hz panel request (symbols looked up in libandroid.so), the game code
+  paged in ahead (14k major faults per 600 frames) (`c289dc9`, `15b5291`, `dbb2a93`).
+- **Touch stick**: full tilt held Y (Wonder's dash; Y is attack here): pushing forward attacked (`75b479e`).
+- **A friend's POCO F6** (Adreno 735, Android 15) went black at once: the HLE thunk range at 0x6F00000000 was already
+  mapped and its reservation was fatal; it only names HLE calls, now a warning (`07bb33b`).
+- **Font**: the Switch build picks Noto Sans by itself (switchFontRef); only that platform check now answers
+  WindowsPlayer: the PC serif (IM FELL Great Primer) (`74f3c3f`, font-1510.md).
+- **Launcher**: icons and fonts were looked up under the renamed app id (all lookups failed: empty squares, cut
+  labels); every option traced (ANDROID-OPTIONS.md): fps cap and mute wired, 6 dead options hidden, new Console mode
+  Handheld/Docked (`ebefba1`).
+- **Resolution + AA** (all on the iGPU, resolution-aa-1610.md): the scene's 0.7 is the Switch URP asset; no AA at all
+  in the Switch build. FXAA before the UI costs ~2 fps; scene 1.0 at 1080p -16 fps on the iGPU. Phone defaults: frame
+  at 1080 lines (2340x1080), scene 0.7, FXAA on (`3a2c4b1`, `3a786f2`).
+- **Intro video** (NX_VIDEO=1, video-playback-1610.md): the Prologue shows its picture on the PC: 5 shaders translated
+  (incl. Unity's YUV->RGB blit), NVN QUADS, the frame copied into Unity's own buffer, deferred big texture copies
+  (`767548c`). Still skips while the game is below 30 fps on the iGPU (skipOnDrop); on in the new APKs.
+- **New APKs** (both variants, 5,403 shaders): all of the above; not yet run on the phone.
+
 ## 15/10 (evening): optimized and unlocked APKs
 
 - PC, full game, same scene and input script, 120 s each (RTX 3050, nothing else running):
