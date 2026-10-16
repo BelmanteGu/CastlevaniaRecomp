@@ -76,7 +76,13 @@ struct Config {
 const Config& config() {
     static const Config c = [] {
         Config r;
-        r.fxaa = opt_bool("fxaa", 0);  // off everywhere until tested (resolution-aa-1610.md proposes on for phones)
+        // On by default on Android (resolution-aa-1610.md, run P5d on the iGPU: -2 fps, the UI untouched); the
+        // launcher's FXAA switch (config.txt fxaa=0) turns it off. Off on PC unless asked (NX_FXAA=1 / fxaa=1).
+#if defined(__ANDROID__)
+        r.fxaa = opt_bool("fxaa", 1);
+#else
+        r.fxaa = opt_bool("fxaa", 0);
+#endif
         r.fsr = opt_bool("fsr", 0);
         r.subpix = opt_float("fxaa_subpix", 0.75f, 0.0f, 1.0f);
         r.edge = opt_float("fxaa_edge", 0.166f, 0.063f, 0.333f);
