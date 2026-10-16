@@ -75,7 +75,34 @@ uint64_t heap_size() { return g_heap_size; }
 
 CPU& current_cpu() { return t_self->ctx; }
 
-uint64_t system_tick() { return plat::monotonic_ns() * 192 / 10000; }  // 19.2 MHz
+// 19.2 MHz. The guest reads it all the time (CNTVCT, svcGetSystemTick): on the Galaxy S23 the clock_gettime behind
+// monotonic_ns was 4.5% of the game's main thread. ARM64 hosts read the virtual counter directly (user-readable on
+// Android, Linux and macOS), anchored once to monotonic_ns so both clocks keep the same origin and scale (they part
+// only across a device suspend, while the game is paused). NX_TICK_CLOCK=1: clock_gettime as before.
+uint64_t system_tick() {
+#if defined(__aarch64__)
+    struct Counter {
+        uint64_t freq = 0, cnt0 = 0, ns0 = 0;
+        bool on = false;
+    };
+    static const Counter k = [] {
+        Counter r;
+        if (std::getenv("NX_TICK_CLOCK")) return r;
+        asm volatile("mrs %0, cntfrq_el0" : "=r"(r.freq));
+        asm volatile("isb; mrs %0, cntvct_el0" : "=r"(r.cnt0));
+        r.ns0 = plat::monotonic_ns();
+        r.on = r.freq >= 1000000;
+        return r;
+    }();
+    if (k.on) {
+        uint64_t cnt;
+        asm volatile("mrs %0, cntvct_el0" : "=r"(cnt));
+        uint64_t ns = k.ns0 + uint64_t((unsigned __int128)(cnt - k.cnt0) * 1000000000u / k.freq);
+        return ns * 192 / 10000;
+    }
+#endif
+    return plat::monotonic_ns() * 192 / 10000;
+}
 
 // The spin throttles below (a 0.5 ms nap for threads spinning on the tick or on yields) were made for Hades on phones.
 // Wonder's job system joins its workers by yielding in a loop: every join became >= 1 ms and the main thread spent

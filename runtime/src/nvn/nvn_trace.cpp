@@ -151,12 +151,27 @@ uint64_t scratch(CPU&, size_t size) {
 }
 
 uint64_t real_proc(CPU& c, const char* name) {
+    // Callers pass literals, several per draw (BindVertexAttribState asks the driver per attribute): the lookup below
+    // built a std::string, took a mutex and walked a map every time, ~3% of a phone frame across threads (S23 profile,
+    // docs/castlevania/studies/performance-1510.md). A per-thread table keyed by the pointer answers first; the stored
+    // name is compared so a reused pointer (a std::string's buffer) never answers for another name.
+    struct Hit {
+        const char* ptr = nullptr;
+        std::string name;
+        uint64_t real = 0;
+    };
+    thread_local Hit hits[64];
+    Hit& h = hits[(reinterpret_cast<uintptr_t>(name) >> 3) & 63];
+    if (h.ptr == name && h.name == name) return h.real;
     static std::mutex lock;
     static std::map<std::string, uint64_t> cache;
     {
         std::lock_guard lk(lock);
         auto it = cache.find(name);
-        if (it != cache.end()) return it->second;
+        if (it != cache.end()) {
+            h.ptr = name, h.name = name, h.real = it->second;
+            return it->second;
+        }
     }
     static uint64_t loader = find_symbol("nvnBootstrapLoader");  // the sdk's export (imports are HLE)
     static uint64_t scratch = kernel_alloc(0x1000);
@@ -168,6 +183,7 @@ uint64_t real_proc(CPU& c, const char* name) {
         real = guest_call(c, loader, {scratch});
         cache[name] = real;
     }
+    h.ptr = name, h.name = name, h.real = real;
     {
         std::lock_guard lk(g_lock);
         write_line(("# real " + std::string(name) + " = " + describe(real)).c_str());
