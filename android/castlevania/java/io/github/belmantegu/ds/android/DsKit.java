@@ -32,7 +32,7 @@ public final class DsKit {
     }
 
     private Typeface font(String str, Typeface typeface) {
-        int identifier = this.context.getResources().getIdentifier(str, "font", this.context.getPackageName());
+        int identifier = resId(this.context, str, "font");
         if (identifier != 0) {
             try {
                 return this.context.getResources().getFont(identifier);
@@ -40,6 +40,27 @@ public final class DsKit {
             }
         }
         return typeface;
+    }
+
+    /**
+     * A resource of this APK by name. The build renames the application id (io.github.belmantegu.castlevaniarecomp.full,
+     * tools/build_castlevania_apk.sh --rename-manifest-package) but the resource table keeps the manifest's package
+     * (io.github.belmantegu.castlevaniarecomp), and getIdentifier matches on the table's name: with getPackageName() every
+     * lookup returned 0 (no Lucide icons, the Anton/Barlow fonts replaced by the wider system ones). The table's own name
+     * comes from a resource we know is ours (the launcher icon); getPackageName() stays the fallback.
+     */
+    public static int resId(Context context, String name, String type) {
+        android.content.res.Resources res = context.getResources();
+        String pkg = null;
+        int known = context.getApplicationInfo().icon;
+        if (known != 0) {
+            try {
+                pkg = res.getResourcePackageName(known);
+            } catch (android.content.res.Resources.NotFoundException ignored) {
+            }
+        }
+        int id = pkg != null ? res.getIdentifier(name, type, pkg) : 0;
+        return id != 0 ? id : res.getIdentifier(name, type, context.getPackageName());
     }
 
     public int px(float f) {
@@ -75,7 +96,7 @@ public final class DsKit {
 
     public Drawable icon(String str, int i) {
         Drawable drawable;
-        int identifier = this.context.getResources().getIdentifier("ds_ic_" + str, "drawable", this.context.getPackageName());
+        int identifier = resId(this.context, "ds_ic_" + str, "drawable");
         if (identifier == 0 || (drawable = this.context.getDrawable(identifier)) == null) {
             return null;
         }

@@ -174,7 +174,21 @@ final class AppFiles {
 
         @Override // io.github.belmantegu.castlevaniarecomp.OptionsModel.Backend
         public void setCfg(String str, String str2) {
-            GameConfig load = GameConfig.load(AppFiles.configFile(this.c));
+            File file = AppFiles.configFile(this.c);
+            if (!file.isFile()) {
+                // No config.txt yet (options changed before the import): start from the APK's default one, which the
+                // import would otherwise skip because a file exists (losing NX_AFFINITY, NX_CASTLEVANIA_* ...).
+                try {
+                    File dir = file.getParentFile();
+                    if (dir != null) {
+                        dir.mkdirs();
+                    }
+                    ImportJob.installConfig(this.c.getAssets(), dir);
+                } catch (IOException e) {
+                    Log.w("castlevania", "config.txt: " + String.valueOf(e));
+                }
+            }
+            GameConfig load = GameConfig.load(file);
             this.config = load;
             load.set(str, str2);
             try {

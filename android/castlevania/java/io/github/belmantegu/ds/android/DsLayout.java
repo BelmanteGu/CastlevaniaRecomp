@@ -22,11 +22,24 @@ public final class DsLayout {
     private DsLayout() {
     }
 
+    /**
+     * The tab column of the Options screen: the brand on top, one row per tab (Lucide icon + label), the version below.
+     * Its width follows the longest label (between 19 and 26 cq, plus the display cutout on that side); every label is
+     * drawn at ONE common size (the largest that lets each of them fit in one line, or in two lines split at a space),
+     * so no label is clipped and a short one ("Som") is not bigger than the rest. The brand shrinks to fit its line.
+     */
     public static final class SideNav extends LinearLayout {
+        private static final float LABEL = 1.8f, LABEL_MIN = 1.25f, BRAND = 2.4f, BRAND_MIN = 1.4f;
+        private static final float MIN_W = 19.0f, MAX_W = 26.0f;
         private int active;
+        private final TextView brand;
+        private int cutout;
         private boolean focused;
         private final LinearLayout items;
         private final DsKit kit;
+        private final List<String> labels;
+        private float labelAvail = -1.0f;
+        private float labelSize;
         private DsControls.IndexListener listener;
         private final ScrollView scroll;
         private final List<Item> views;
@@ -34,13 +47,15 @@ public final class DsLayout {
         public SideNav(DsKit dsKit, String str) {
             super(dsKit.context);
             this.views = new ArrayList();
+            this.labels = new ArrayList();
             this.active = -1;
             this.kit = dsKit;
             GameTheme gameTheme = dsKit.theme;
             setOrientation(1);
             setBackgroundColor(gameTheme.side);
             setPadding(dsKit.px(2.5f), dsKit.px(2.5f), dsKit.px(2.5f), dsKit.px(2.5f));
-            TextView text = dsKit.text(dsKit.caps(gameTheme.brandShort), 2.4f, gameTheme.fg, dsKit.title);
+            TextView text = dsKit.text(dsKit.caps(gameTheme.brandShort), BRAND, gameTheme.fg, dsKit.title);
+            this.brand = text;
             text.setLetterSpacing(gameTheme.titleSpacing);
             text.setPadding(dsKit.px(0.8f), 0, dsKit.px(0.4f), 0);
             text.setSingleLine(true);
@@ -65,12 +80,64 @@ public final class DsLayout {
         }
 
         public void setCutout(int i) {
+            this.cutout = i;
             setPadding(this.kit.px(2.5f) + i, this.kit.px(2.5f), this.kit.px(2.5f), this.kit.px(2.5f));
+            ViewGroup.LayoutParams lp = getLayoutParams();
+            if (lp != null && lp.width != wantedWidth()) {
+                lp.width = wantedWidth();
+                setLayoutParams(lp);
+            }
+        }
+
+        /** The column's width: room for the longest label at full size (cutout included), 19..26 cq. */
+        public int wantedWidth() {
+            float pad = this.kit.px(0.9f);
+            float text = pad + this.kit.px(2.4f) + this.kit.px(1.1f) + (pad * 0.6f);
+            Paint paint = this.kit.textPaint(this.kit.ui, LABEL, -1);
+            float widest = 0.0f;
+            for (String label : this.labels) {
+                widest = Math.max(widest, paint.measureText(label));
+            }
+            float w = text + widest + (this.kit.px(2.5f) * 2);
+            w = Math.max(this.kit.px(MIN_W), Math.min(this.kit.px(MAX_W), w));
+            return Math.round(w) + this.cutout;
+        }
+
+        @Override // android.view.View
+        protected void onSizeChanged(int w, int h, int ow, int oh) {
+            super.onSizeChanged(w, h, ow, oh);
+            post(new Runnable() { // the brand's size changes the layout: not during this pass
+                @Override // java.lang.Runnable
+                public void run() {
+                    SideNav.this.fitBrand();
+                }
+            });
+        }
+
+        /* JADX INFO: Access modifiers changed from: private */
+        public void fitBrand() {
+            float avail = ((getWidth() - getPaddingLeft()) - getPaddingRight()) - this.brand.getPaddingLeft() - this.brand.getPaddingRight();
+            if (avail <= 0.0f) {
+                return;
+            }
+            Paint paint = new Paint(this.brand.getPaint());
+            String text = this.brand.getText().toString();
+            float size = this.kit.cq * BRAND;
+            paint.setTextSize(size);
+            while (size > this.kit.cq * BRAND_MIN && paint.measureText(text) > avail) {
+                size *= 0.95f;
+                paint.setTextSize(size);
+            }
+            if (Math.abs(this.brand.getTextSize() - size) > 0.5f) {
+                this.brand.setTextSize(0, size);
+            }
         }
 
         public void addItem(String str, String str2) {
             Item item = new Item(this.kit.context, str, str2, this.views.size());
             this.views.add(item);
+            this.labels.add(str2);
+            this.labelAvail = -1.0f;
             LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(-1, itemHeight());
             layoutParams.topMargin = this.views.size() == 1 ? 0 : this.kit.px(0.3f);
             this.items.addView(item, layoutParams);
@@ -78,6 +145,52 @@ public final class DsLayout {
 
         private int itemHeight() {
             return this.kit.px(4.6f);
+        }
+
+        /** The label lines of one label at the paint's size: one, or two split at the space that fits best. */
+        static String[] lines(Paint paint, String label, float avail) {
+            if (paint.measureText(label) <= avail) {
+                return new String[]{label};
+            }
+            String[] best = null;
+            float bestW = Float.MAX_VALUE;
+            for (int k = label.indexOf(32); k > 0; k = label.indexOf(32, k + 1)) {
+                String a = label.substring(0, k), b = label.substring(k + 1);
+                float w = Math.max(paint.measureText(a), paint.measureText(b));
+                if (w < bestW) {
+                    bestW = w;
+                    best = new String[]{a, b};
+                }
+            }
+            return best != null ? best : new String[]{label};
+        }
+
+        private static boolean fits(Paint paint, String label, float avail, float height) {
+            String[] l = lines(paint, label, avail);
+            float w = 0.0f;
+            for (String s : l) {
+                w = Math.max(w, paint.measureText(s));
+            }
+            return w <= avail && (l.length == 1 || paint.getTextSize() * 1.15f * l.length <= height);
+        }
+
+        /** The one size every label is drawn at, for a text room of avail x height (cached per width). */
+        float labelSize(float avail, float height) {
+            if (avail == this.labelAvail) {
+                return this.labelSize;
+            }
+            Paint paint = this.kit.textPaint(this.kit.ui, LABEL, -1);
+            float size = this.kit.cq * LABEL;
+            for (String label : this.labels) {
+                paint.setTextSize(size);
+                while (size > this.kit.cq * LABEL_MIN && !fits(paint, label, avail, height)) {
+                    size *= 0.95f;
+                    paint.setTextSize(size);
+                }
+            }
+            this.labelAvail = avail;
+            this.labelSize = size;
+            return size;
         }
 
         public void setListener(DsControls.IndexListener indexListener) {
@@ -148,15 +261,7 @@ public final class DsLayout {
                 }
             }
 
-            /* JADX WARN: Removed duplicated region for block: B:11:0x00b6  */
-            /* JADX WARN: Removed duplicated region for block: B:14:0x00db  */
-            /* JADX WARN: Removed duplicated region for block: B:18:0x00de  */
-            /* JADX WARN: Removed duplicated region for block: B:19:0x00b9  */
             @Override // android.view.View
-            /*
-                Code decompiled incorrectly, please refer to instructions dump.
-                To view partially-correct add '--show-bad-code' argument
-            */
             protected void onDraw(Canvas canvas) {
                 GameTheme t = SideNav.this.kit.theme;
                 boolean on = this.index == SideNav.this.active;
@@ -180,10 +285,21 @@ public final class DsLayout {
                 float icon = SideNav.this.kit.px(2.4f);
                 float cy = h / 2.0f;
                 SideNav.this.kit.drawIcon(canvas, this.icon, on ? t.accent : t.dim, pad + (icon / 2.0f), cy, icon);
-                Paint tp = SideNav.this.kit.textPaint(SideNav.this.kit.ui, 1.8f, on ? t.fg : t.dim);
                 float x = icon + pad + SideNav.this.kit.px(1.1f);
-                DsKit.fit(tp, this.label, (w - x) - (pad * 0.6f));
-                canvas.drawText(this.label, x, DsKit.baseline(tp, cy), tp);
+                float avail = (w - x) - (pad * 0.6f);
+                Paint tp = SideNav.this.kit.textPaint(SideNav.this.kit.ui, LABEL, on ? t.fg : t.dim);
+                tp.setTextSize(SideNav.this.labelSize(avail, h * 0.94f));
+                String[] l = lines(tp, this.label, avail);
+                for (String s : l) {
+                    DsKit.fit(tp, s, avail);  // only a single word wider than the column at the minimum size
+                }
+                if (l.length == 1) {
+                    canvas.drawText(l[0], x, DsKit.baseline(tp, cy), tp);
+                } else {
+                    float lh = tp.getTextSize() * 1.1f;
+                    canvas.drawText(l[0], x, DsKit.baseline(tp, cy - (lh / 2.0f)), tp);
+                    canvas.drawText(l[1], x, DsKit.baseline(tp, cy + (lh / 2.0f)), tp);
+                }
             }
         }
     }

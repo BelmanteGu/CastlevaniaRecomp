@@ -87,6 +87,12 @@ aaudio_data_callback_result_t audio_cb(AAudioStream*, void*, void* out, int32_t 
 
 bool audio_open(AudioDone done) {
     g_done = done;
+    // NX_MUTE=1 (the launcher's Sound > Mute): no stream, as on the other platforms; the callers then pace themselves
+    // with a timer. 0 or empty: sound as usual.
+    if (const char* m = std::getenv("NX_MUTE"); m && m[0] && m[0] != '0') {
+        nx::log("audio: muted (NX_MUTE)");
+        return false;
+    }
     AAudioStreamBuilder* b = nullptr;
     if (AAudio_createStreamBuilder(&b) != AAUDIO_OK) return false;
     AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_I16);

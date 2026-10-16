@@ -69,14 +69,18 @@ public class GameActivity extends NativeActivity {
     }
 
     private int renderHeight() {
-        String str = GameConfig.load(AppFiles.configFile(this)).get("render_height");
+        // The FPS overlay's size line: render_height when set, else the console mode's own (NX_HANDHELD: 720, docked 1080).
+        GameConfig cfg = GameConfig.load(AppFiles.configFile(this));
+        String mode = cfg.get("NX_HANDHELD");
+        int own = (mode == null || mode.isEmpty() || mode.charAt(0) != '0') ? 720 : 1080;
+        String str = cfg.get("render_height");
         if (str == null) {
-            return 720;
+            return own;
         }
         try {
             return Integer.parseInt(str.trim());
         } catch (NumberFormatException unused) {
-            return 720;
+            return own;
         }
     }
 

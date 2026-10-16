@@ -123,7 +123,7 @@ final class HomeChannels {
             } catch (IOException unused) {
             }
         }
-        int identifier = activity.getResources().getIdentifier("channel_" + str, "drawable", activity.getPackageName());
+        int identifier = io.github.belmantegu.ds.android.DsKit.resId(activity, "channel_" + str, "drawable");
         if (identifier == 0) {
             return null;
         }

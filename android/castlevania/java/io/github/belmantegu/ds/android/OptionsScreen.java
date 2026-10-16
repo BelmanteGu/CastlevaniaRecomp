@@ -69,7 +69,7 @@ public final class OptionsScreen extends FrameLayout {
                 OptionsScreen.this.m69lambda$new$0$iogithubbelmantegudsandroidOptionsScreen(optionsPresenter, i);
             }
         });
-        linearLayout.addView(this.sideNav, new LinearLayout.LayoutParams(this.ds.px(19.0f), -1));
+        linearLayout.addView(this.sideNav, new LinearLayout.LayoutParams(this.sideNav.wantedWidth(), -1));
         LinearLayout linearLayout2 = new LinearLayout(context);
         this.main = linearLayout2;
         linearLayout2.setOrientation(1);

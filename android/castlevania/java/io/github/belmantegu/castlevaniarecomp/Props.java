@@ -49,6 +49,9 @@ final class Props {
         final String id;
         final String key;
         final Kind kind;
+        /** Always written as an explicit line (never removed for "default"): the runtime's own default differs, or a
+         *  variant.txt could set the key; config.txt is then the single source of truth (OptionsModel.write). */
+        boolean explicit;
         int max;
         int min;
         final String[] pt;
@@ -130,7 +133,14 @@ final class Props {
 
     static List<Prop> all() {
         ArrayList arrayList = new ArrayList();
-        arrayList.add(cfg("render_height", T_IMAGE, "render_height", "720", a("540", "720", "900", "1080"), a("540p (light)", "720p (default)", "900p", "1080p (sharp)"), a("540p (leve)", "720p (padrão)", "900p", "1080p (nítido)"), true, false, false, null, "games/castlevania/display_size.cpp:plat::setting(\"render_height\")"));
+        // Console mode: NX_HANDHELD=1 handheld (the game renders for 1280x720), 0 docked (1920x1080); svc_am.cpp
+        // GetOperationMode / GetPerformanceMode / GetDefaultDisplayResolution, svc_misc.cpp apm. platform_android.cpp sets
+        // 1 only when config.txt (read first) and variant.txt have no line, so the explicit line written here decides.
+        Prop handheld = cfg("handheld", T_IMAGE, "NX_HANDHELD", "1", a("1", "0"), a("Handheld (720p)", "Docked (1080p)"), a("Portátil (720p)", "TV (1080p)"), true, false, false, null, "runtime/src/svc_am.cpp:getenv(\"NX_HANDHELD\")");
+        handheld.explicit = true;
+        arrayList.add(handheld);
+        // Unset: the console mode's own size (720 handheld, 1080 docked, as wide as the phone's aspect).
+        arrayList.add(cfg("render_height", T_IMAGE, "render_height", null, a(null, "540", "720", "900", "1080"), a("Console mode's own", "540p (light)", "720p", "900p", "1080p (sharp)"), a("O do modo do console", "540p (leve)", "720p", "900p", "1080p (nítido)"), true, false, false, null, "games/castlevania-full/display_size.cpp:plat::setting(\"render_height\")"));
         arrayList.add(cfg("scene_scale", T_IMAGE, "scene_scale", null, a(null, "0.5", "0.6", "0.7", "0.8", "0.9", "1.0"), a("Game default", "0.5", "0.6", "0.7", "0.8", "0.9", "1.0"), a("Padrão do jogo", "0.5", "0.6", "0.7", "0.8", "0.9", "1.0"), true, false, false, null, "games/castlevania/display_size.cpp:plat::setting(\"scene_scale\")"));
         Kind kind = Kind.TOGGLE;
         Store store = Store.CONFIG;
@@ -139,17 +149,19 @@ final class Props {
         String[] strArr3 = OFF_ON_PT;
         arrayList.add(new Prop("fsr", T_IMAGE, kind, store, "fsr", "0", strArr, strArr2, strArr3, true, false, false, null, "runtime/src/nvn/nvn_fsr.inl:setting_on(\"fsr\")"));
         arrayList.add(cfg("fsr_sharpness", T_IMAGE, "fsr_sharpness", null, a(null, "0", "0.5", "1", "2", "off"), a("Default (0.25)", "Maximum (0)", "High (0.5)", "Medium (1)", "Soft (2)", "No sharpening"), a("Padrão (0,25)", "Máxima (0)", "Alta (0,5)", "Média (1)", "Suave (2)", "Sem nitidez"), true, false, false, "fsr", "runtime/src/nvn/nvn_fsr.inl:plat::setting(\"fsr_sharpness\")"));
-        arrayList.add(new Prop("fxaa", T_IMAGE, Kind.TOGGLE, Store.CONFIG, "fxaa", "1", strArr, strArr2, strArr3, true, false, false, null, "runtime/src/nvn/nvn_fxaa.inl:setting_on(\"fxaa\")"));
+        arrayList.add(new Prop("fxaa", T_IMAGE, Kind.TOGGLE, Store.CONFIG, "fxaa", "0", strArr, strArr2, strArr3, true, false, false, null, "runtime/src/nvn/nvn_fxaa.inl:setting_on(\"fxaa\")"));
         arrayList.add(cfg("display_res", T_IMAGE, "NX_DISPLAY_RES", null, a(null, "0", "1920x1080", "2560x1080"), a("Phone's aspect", "Original 16:9", "1920x1080", "2560x1080 (21:9)"), a("Proporção do aparelho", "16:9 original", "1920x1080", "2560x1080 (21:9)"), true, true, true, null, "games/castlevania/display_size.cpp:getenv(\"NX_DISPLAY_RES\")"));
         arrayList.add(cfg("render_scale", T_IMAGE, "render_scale", null, a(null, "0.5", "0.67", "0.75", "1"), a("GPU default", "0.5x", "0.67x", "0.75x", "1x"), a("Padrão da GPU", "0,5x", "0,67x", "0,75x", "1x"), true, true, true, null, "runtime/src/platform_android.cpp:setting(\"render_scale\")"));
-        arrayList.add(cfg("fps_cap", T_PERF, "fps_cap", null, a(null, "30", "40", "45", "60"), a("No limit", "30", "40", "45", "60"), a("Sem limite", "30", "40", "45", "60"), true, false, false, null, "runtime/src/nvn/nvn_queue.cpp:diag::number(\"fps_cap\")"));
-        arrayList.add(cfg("pipelined", T_PERF, "NX_PIPELINED", "2", a("0", "2", "3", "4"), a("0 (synchronous)", "2 (default)", "3", "4"), a("0 (síncrono)", "2 (padrão)", "3", "4"), true, false, false, null, "runtime/src/nvn/nvn_frames.cpp:getenv(\"NX_PIPELINED\")"));
-        arrayList.add(new Prop("gpu_turbo", T_PERF, Kind.TOGGLE, Store.CONFIG, "NX_GPU_TURBO", "1", strArr, strArr2, strArr3, true, false, false, null, "runtime/src/perf_hint.cpp:getenv(\"NX_GPU_TURBO\")"));
+        arrayList.add(cfg("fps_cap", T_PERF, "NX_FPS_CAP", null, a(null, "30", "40", "45", "60"), a("No limit", "30", "40", "45", "60"), a("Sem limite", "30", "40", "45", "60"), true, false, false, null, "runtime/src/nvn/nvn_queue.cpp:getenv(\"NX_FPS_CAP\")"));
+        Prop pipelined = cfg("pipelined", T_PERF, "NX_PIPELINED", "2", a("0", "2", "3", "4"), a("0 (synchronous)", "2 (default)", "3", "4"), a("0 (síncrono)", "2 (padrão)", "3", "4"), true, false, false, null, "runtime/src/nvn/nvn_frames.cpp:getenv(\"NX_PIPELINED\")");
+        pipelined.explicit = true;  // unset is synchronous on Android (nvn_frames.cpp pipelined()), not 2
+        arrayList.add(pipelined);
+        arrayList.add(new Prop("gpu_turbo", T_PERF, Kind.TOGGLE, Store.CONFIG, "NX_GPU_TURBO", "0", strArr, strArr2, strArr3, true, false, false, null, "runtime/src/perf_hint.cpp:getenv(\"NX_GPU_TURBO\")"));
         arrayList.add(cfg("mem_limit", T_PERF, "NX_MEM_LIMIT_GB", null, a(null, "3", "3.5", "4", "5", "6"), a("Automatic (60% of RAM)", "3 GB", "3.5 GB", "4 GB", "5 GB", "6 GB"), a("Automático (60% da RAM)", "3 GB", "3,5 GB", "4 GB", "5 GB", "6 GB"), true, false, false, null, "runtime/src/memguard_android.cpp:getenv(\"NX_MEM_LIMIT_GB\")"));
         arrayList.add(cfg("affinity", T_PERF, "NX_AFFINITY", "3", a("0", "1", "2", "3"), a("0 (system decides)", "1", "2 (not the small cores)", "3 (default)"), a("0 (o sistema decide)", "1", "2 (sem os núcleos pequenos)", "3 (padrão)"), true, false, true, null, "runtime/src/frame_stats.cpp:getenv(\"NX_AFFINITY\")"));
         arrayList.add(cfg("chunk_draws", T_PERF, "NX_SUBMIT_CHUNK_DRAWS", "150", a("0", "150", "400"), a("0 (one part)", "150 (default)", "400"), a("0 (uma parte)", "150 (padrão)", "400"), true, false, true, null, "runtime/src/nvn/nvn_frames.cpp:getenv(\"NX_SUBMIT_CHUNK_DRAWS\")"));
-        arrayList.add(cfg("swapchain", T_PERF, "swapchain_images", "3", a("2", "3", "4", "5"), a("2", "3 (default)", "4", "5"), a("2", "3 (padrão)", "4", "5"), true, true, true, null, "runtime/src/nvn/nvn_vk.cpp:diag::number(\"swapchain_images\")"));
-        arrayList.add(cfg("chunk_barriers", T_PERF, "chunk_barriers", "full", a("full", "light", "none"), a("full (default)", "light", "none (dangerous)"), a("full (padrão)", "light", "none (perigoso)"), true, true, true, null, "runtime/src/nvn/nvn_frames.cpp:diag::get(\"chunk_barriers\")"));
+        // Not offered (no reader in the runtime, they were dead switches): swapchain_images (nvn_vk.cpp asks for 3),
+        // chunk_barriers, present_breakdown, frame_pctl, replay_stages, acquire_log. docs/castlevania/ANDROID-OPTIONS.md.
         arrayList.add(new Prop("pipeline_cache", T_PERF, Kind.TOGGLE, Store.CONFIG, "NX_PIPELINE_CACHE", null, a("0", null), strArr2, strArr3, true, false, true, null, "runtime/src/nvn/nvn_pipeline_cache.cpp:getenv(\"NX_PIPELINE_CACHE\")"));
         arrayList.add(new Prop("touch_show", T_CONTROLS, Kind.TOGGLE, Store.LAYOUT, "visible", "1", strArr, strArr2, strArr3, false, false, false, null, "java:GameActivity.sendLayout"));
         arrayList.add(slider("opacity", T_CONTROLS, 10, 100, 5));
@@ -163,7 +175,7 @@ final class Props {
         arrayList.add(action("driver_import", T_DRIVER, false));
         arrayList.add(action("driver_test", T_DRIVER, false));
         arrayList.add(action("gpu_info", T_DRIVER, false));
-        arrayList.add(new Prop("mute", T_AUDIO, Kind.TOGGLE, Store.CONFIG, "NX_MUTE", null, a(null, "1"), strArr2, strArr3, true, false, false, null, "runtime/src/platform_android_audio.cpp:getenv(\"NX_MUTE\")"));
+        arrayList.add(new Prop("mute", T_AUDIO, Kind.TOGGLE, Store.CONFIG, "NX_MUTE", null, a(null, "1"), strArr2, strArr3, true, false, false, null, "runtime/src/platform_android_audio.cpp:audio_open getenv(\"NX_MUTE\")"));
         arrayList.add(info("state", T_DATA));
         arrayList.add(info("space", T_DATA));
         arrayList.add(action("import", T_DATA, false));
@@ -171,10 +183,6 @@ final class Props {
         arrayList.add(action("clearcache", T_DATA, false));
         arrayList.add(app("fps_mode", T_DIAG, Kind.CHOICE, "fps_mode", "0", a("0", "1", "2"), a("Off", "Simple", "Full"), a("Desligado", "Simples", "Completo"), "java:FpsOverlay"));
         arrayList.add(app("fps_pos", T_DIAG, Kind.CHOICE, "fps_pos", "0", a("0", "1"), a("Top left", "Top right"), a("Canto superior esquerdo", "Canto superior direito"), "java:GameActivity.attachOverlay"));
-        arrayList.add(cfgOnOff("present_breakdown", T_DIAG, "present_breakdown", "0", true, "runtime/src/nvn/nvn_present_breakdown.inl:diag::flag(\"present_breakdown\")"));
-        arrayList.add(cfgOnOff("frame_pctl", T_DIAG, "frame_pctl", "0", true, "runtime/src/frame_stats.cpp:setting(\"frame_pctl\")"));
-        arrayList.add(cfgOnOff("replay_stages", T_DIAG, "replay_stages", "0", true, "runtime/src/nvn/nvn_diag.h:diag::flag(\"replay_stages\")"));
-        arrayList.add(cfgOnOff("acquire_log", T_DIAG, "acquire_log", "0", true, "runtime/src/nvn/nvn_present_breakdown.inl:diag::flag(\"acquire_log\")"));
         arrayList.add(action("reportview", T_DIAG, false));
         arrayList.add(action(T_DIAG, T_DIAG, false));
         arrayList.add(action("logpath", T_DIAG, false));

@@ -132,6 +132,13 @@ public final class OptionsModel implements OptionsPresenter {
         Props.Prop find;
         this.store = backend;
         this.env = env;
+        // The keys written explicitly (console mode, GPU submits) get their line now when config.txt lacks it, so what
+        // the screen shows is what the runtime reads (platform_android.cpp: config.txt first, variant.txt after).
+        for (Props.Prop p : this.props) {
+            if (p.explicit && p.store == Props.Store.CONFIG && backend.cfg(p.key) == null) {
+                backend.setCfg(p.key, p.dflt);
+            }
+        }
         boolean equals = "1".equals(backend.app("ui_advanced"));
         for (String str : Props.TABS) {
             if (!str.equals("driver") || env.driversAvailable()) {
@@ -302,7 +309,7 @@ public final class OptionsModel implements OptionsPresenter {
         if (i >= 0 && i < prop.values.length && i != index(prop)) {
             String str = prop.values[i];
             String str2 = prop.dflt;
-            if (str == null ? str2 == null : str.equals(str2)) {
+            if (!prop.explicit && (str == null ? str2 == null : str.equals(str2))) {
                 str = null;
             }
             if (prop.store == Props.Store.CONFIG) {
@@ -456,7 +463,7 @@ public final class OptionsModel implements OptionsPresenter {
         for (Props.Prop prop : this.props) {
             if (prop.tab.equals(str)) {
                 if (prop.store == Props.Store.CONFIG) {
-                    this.store.setCfg(prop.key, null);
+                    this.store.setCfg(prop.key, prop.explicit ? prop.dflt : null);
                 } else if (prop.store == Props.Store.APP) {
                     if (!prop.id.equals("advanced") || str.equals("about")) {
                         this.store.setApp(prop.key, null);
@@ -495,52 +502,61 @@ public final class OptionsModel implements OptionsPresenter {
         this.lastRow = null;
     }
 
+    // A controller / keyboard on the Options screen (touch goes through the rows' own listeners). The decompiled body
+    // had lost its outcomes (every key returned MOVED: A did nothing on a row, B never closed the screen).
     @Override // io.github.belmantegu.ds.core.OptionsPresenter
     public OptionsPresenter.Outcome nav(OptionsPresenter.Nav nav) {
         this.lastRow = null;
         int size = this.tabs.get(this.tab).options.size();
-        switch (AnonymousClass1.$SwitchMap$io$github$belmantegu$ds$core$OptionsPresenter$Nav[nav.ordinal()]) {
-            case DsNotice.OK /* 1 */:
-            case 2:
+        boolean rows = this.inRows && size > 0;
+        switch (nav) {
+            case PREV_TAB:
+            case NEXT_TAB:
                 selectTab(((this.tab + (nav != OptionsPresenter.Nav.PREV_TAB ? 1 : -1)) + this.tabs.size()) % this.tabs.size());
-                break;
-            case DsNotice.ERROR /* 3 */:
-            case 4:
+                this.inRows = false;
+                return OptionsPresenter.Outcome.MOVED;
+            case UP:
+            case DOWN: {
                 int i = nav != OptionsPresenter.Nav.UP ? 1 : -1;
-                if (this.inRows) {
+                if (rows) {
                     this.row = ((this.row + i) + size) % size;
                 } else {
                     selectTab(((this.tab + i) + this.tabs.size()) % this.tabs.size());
                 }
-                break;
-            case 5:
-            case MiniJson.MAX_DEPTH /* 6 */:
-                if (!this.inRows) {
-                    if (nav != OptionsPresenter.Nav.RIGHT) {
-                        break;
-                    } else {
+                return OptionsPresenter.Outcome.MOVED;
+            }
+            case LEFT:
+            case RIGHT: {
+                if (!rows) {
+                    if (nav == OptionsPresenter.Nav.RIGHT && size > 0) {
                         this.inRows = true;
-                        break;
                     }
-                } else {
-                    break;
+                    return OptionsPresenter.Outcome.MOVED;
                 }
-            case 7:
-                if (!this.inRows) {
-                    this.inRows = true;
-                    break;
-                } else {
-                    break;
+                OptionSpec.Kind kind = selectedRow().kind;
+                if (kind == OptionSpec.Kind.CHOICE || kind == OptionSpec.Kind.SLIDER) {
+                    return stepSelected(nav == OptionsPresenter.Nav.RIGHT ? 1 : -1);
                 }
-            default:
-                if (!this.inRows) {
-                    break;
-                } else {
+                if (nav == OptionsPresenter.Nav.LEFT) {
                     this.inRows = false;
-                    break;
                 }
+                return OptionsPresenter.Outcome.MOVED;
+            }
+            case SELECT:
+                if (!rows) {
+                    if (size > 0) {
+                        this.inRows = true;
+                    }
+                    return OptionsPresenter.Outcome.MOVED;
+                }
+                return stepSelected(1);
+            default:  // BACK
+                if (this.inRows) {
+                    this.inRows = false;
+                    return OptionsPresenter.Outcome.MOVED;
+                }
+                return OptionsPresenter.Outcome.CLOSE;
         }
-        return OptionsPresenter.Outcome.MOVED;
     }
 
     /* renamed from: io.github.belmantegu.castlevaniarecomp.OptionsModel$1, reason: invalid class name */
