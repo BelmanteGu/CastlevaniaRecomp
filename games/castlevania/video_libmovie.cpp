@@ -321,6 +321,8 @@ struct ExtractorHost {
     std::string path;
     int cur_track = -1;  // the current sample (have)
     int64_t cur_us = 0;
+    uint64_t n_ticks = 0, n_samples[8] = {};  // Unity's demux steps and samples read per track (NX_VIDEO_TRACE rates)
+    double last_rates_ms = 0;
     bool cur_key = false;
     ExBackend bk;
 };
@@ -358,6 +360,14 @@ struct OutFrame {
 // Unity acquires every ready output at once (main+0x126c5a0) and releases each one right after GetOutputBuffer,
 // BEFORE it uploads or copies the data (main+0x126cae4). So a released slot goes to the back of a FIFO and is
 // refilled last: the data Unity is still reading stays put for the next kOut-1 frames.
+// Tuning switches for the pacing study (docs/castlevania/studies/video-playback-1610.md); the defaults are the
+// first version's. NX_VIDEO_OUT_SLOTS: video output buffers handed to Unity; NX_VIDEO_AHEAD: decoded video frames
+// kept host-side before input stops.
+size_t env_int(const char* name, size_t def) {
+    const char* v = std::getenv(name);
+    return v && *v ? size_t(std::strtoul(v, nullptr, 10)) : def;
+}
+
 struct DecoderHost {
     std::mutex m;
     int type = 0, outfmt = 0;
@@ -373,9 +383,11 @@ struct DecoderHost {
     std::deque<int> free_in, free_out, ready;
     std::deque<OutFrame> pending;
     uint64_t frames = 0;
+    uint64_t n_acq = 0, n_get = 0, n_rel = 0, n_fmt = 0;  // Unity's calls (NX_VIDEO_TRACE summaries)
+    uint64_t n_refused_pending = 0, n_refused_empty = 0;  // AcquireInputBufferIndex answered "none": why
     ExtractorHost* source = nullptr;
     DecBackend bk;
-    size_t max_pending() const { return video ? 2 : 8; }
+    size_t max_pending() const { return video ? env_int("NX_VIDEO_AHEAD", 2) : 8; }
     bool can_accept() const { return started && !eos_in && pending.size() < max_pending(); }
 };
 
@@ -1037,6 +1049,7 @@ void decb_close(DecoderHost* d) {
 ExtractorHost* ex(uint64_t obj) { return reinterpret_cast<ExtractorHost*>(ld<uint64_t>(obj + 8)); }
 
 void decoders_end_of_input(ExtractorHost* e);  // below, with the Decoder
+void log_rates(ExtractorHost* e);              // below (NX_VIDEO_TRACE, once a second)
 void unlink_extractor(ExtractorHost* e);       //
 
 // The current sample (have) or eof. At the end of the data the decoders fed from this extractor are flushed: Unity
@@ -1165,6 +1178,8 @@ void ex_seek(CPU& c) {  // SeekTo(long us)
 void ex_track_index(CPU& c) {  // GetTrackIndexForAvailableData(unsigned long*)
     ExtractorHost* e = ex(c.x[0]);
     std::lock_guard lk(e->m);
+    e->n_ticks++;
+    if (trace()) log_rates(e);
     ex_fetch(e);
     if (!e->have) {
         c.x[0] = e->open ? kStatusEndOfStream : kStatusError;
@@ -1194,6 +1209,7 @@ void ex_read(CPU& c) {  // Read(Buffer*): the sample into the decoder's input bu
     }
     st<int32_t>(b + kBufOffset, 0);
     st<int32_t>(b + kBufSize, int32_t(n));
+    if (e->cur_track >= 0 && e->cur_track < 8) e->n_samples[e->cur_track]++;
     c.x[0] = kStatusOk;
 }
 
@@ -1411,7 +1427,7 @@ void dec_configure(CPU& c) {  // Configure(MediaData*)
         return;
     }
     d->opened = true;
-    int n_in = 4, n_out = d->video ? 6 : 16;
+    int n_in = 4, n_out = d->video ? int(std::clamp<size_t>(env_int("NX_VIDEO_OUT_SLOTS", 6), 2, 64)) : 16;
     d->in_cap = d->video ? std::max<uint64_t>(2u << 20, uint64_t(d->width) * d->height) : 0x10000;
     d->out_cap = d->video ? uint64_t(d->width) * d->height * 3 / 2 + 0x1000 : 0x10000;
     for (int k = 0; k < n_in; k++) d->in.push_back(pool_get(d->in_cap)), d->free_in.push_back(k);
@@ -1441,6 +1457,9 @@ void dec_get_format(CPU& c) {  // GetOutputFormat(MediaData*)
     Raise r;
     {
         std::lock_guard lk(d->m);
+        d->n_fmt++;
+        if (trace()) log("video: Unity asks the %s output format (%dx%d %d ch %d Hz)", d->video ? "video" : "audio",
+                         d->width, d->height, d->channels, d->rate);
         dec_format(d, c.x[1]);
         if (d->format_due) dec_pump(d, r);  // Unity has the format: the frames behind it can go
     }
@@ -1478,11 +1497,53 @@ void dec_flush_locked(DecoderHost* d) {
     d->format_due = false;
 }
 
+double now_ms() {
+    using namespace std::chrono;
+    static const auto t0 = steady_clock::now();
+    return duration<double, std::milli>(steady_clock::now() - t0).count();
+}
+
+// Once a second (NX_VIDEO_TRACE): how often Unity's demux loop runs (one sample per GetTrackIndexForAvailableData,
+// main+0x126f1a0), samples per track, and per decoder what is decoded, waiting, ready, held by Unity, refused.
+void log_rates(ExtractorHost* e) {  // e->m held
+    static thread_local uint64_t last_ticks = 0;
+    double now = std::max(now_ms(), 0.001);
+    if (!e->last_rates_ms) {
+        e->last_rates_ms = now, last_ticks = e->n_ticks;
+        return;
+    }
+    if (now - e->last_rates_ms < 1000) return;
+    double dt = (now - e->last_rates_ms) / 1000;
+    e->last_rates_ms = now;
+    log("video: rates at %.0f ms: demux steps %.1f/s, samples read %llu/%llu/%llu (tracks 0/1/2, total)", now,
+        (e->n_ticks - last_ticks) / dt, (unsigned long long)e->n_samples[0], (unsigned long long)e->n_samples[1],
+        (unsigned long long)e->n_samples[2]);
+    last_ticks = e->n_ticks;
+    std::vector<DecoderHost*> ds;
+    {
+        std::lock_guard lk(g_links_lock);
+        for (auto [it, end] = g_links.equal_range(e); it != end; ++it) ds.push_back(it->second);
+    }
+    for (DecoderHost* d : ds) {
+        std::lock_guard lk(d->m);
+        log("video:   %s: decoded %llu, pending %zu, ready %zu, held by Unity %lld, free out %zu, got %llu, "
+            "input refused %llu (pending full) %llu (no input buffer)",
+            d->video ? "video" : "audio", (unsigned long long)d->frames, d->pending.size(), d->ready.size(),
+            (long long)(d->n_acq - d->n_rel), d->free_out.size(), (unsigned long long)d->n_get,
+            (unsigned long long)d->n_refused_pending, (unsigned long long)d->n_refused_empty);
+    }
+}
+
 void dec_flush(CPU& c) {
     DecoderHost* d = dec(c.x[0]);
     std::lock_guard lk(d->m);
+    if (trace())
+        log("video: Decoder %llx (%s) flushed at %.0f ms: %llu frames decoded, Unity acquired %llu, got %llu, released "
+            "%llu, formats %llu; %zu pending, %zu ready",
+            (unsigned long long)c.x[0], d->video ? "video" : "audio", now_ms(), (unsigned long long)d->frames,
+            (unsigned long long)d->n_acq, (unsigned long long)d->n_get, (unsigned long long)d->n_rel,
+            (unsigned long long)d->n_fmt, d->pending.size(), d->ready.size());
     dec_flush_locked(d);
-    if (trace()) log("video: Decoder %llx flushed", (unsigned long long)c.x[0]);
     c.x[0] = kStatusOk;
 }
 
@@ -1498,6 +1559,8 @@ void dec_acquire_input(CPU& c) {  // AcquireInputBufferIndex(int* index, int* re
     DecoderHost* d = dec(c.x[0]);
     std::lock_guard lk(d->m);
     if (!d->can_accept() || d->free_in.empty()) {
+        if (d->started && !d->eos_in && d->pending.size() >= d->max_pending()) d->n_refused_pending++;
+        else if (d->free_in.empty()) d->n_refused_empty++;
         if (c.x[2]) st<int32_t>(c.x[2], 0);
         c.x[0] = kStatusError;
         return;
@@ -1563,6 +1626,9 @@ void dec_acquire_output(CPU& c) {
     }
     int slot = d->ready.front();
     d->ready.pop_front();
+    if (trace() && d->video && (d->n_acq < 12 || d->n_acq % 300 == 0))
+        log("video: Unity acquires video slot %d pts %.3f s at %.0f ms", slot, d->out_pts[slot] / 1e6, now_ms());
+    d->n_acq++;
     if (c.x[1]) st<int32_t>(c.x[1], slot);
     if (c.x[2]) st<int64_t>(c.x[2], d->out_pts[slot]);
     if (c.x[3]) st<uint32_t>(c.x[3], d->out_flags[slot]);
@@ -1580,6 +1646,10 @@ void dec_get_output_md(CPU& c) {  // GetOutputBuffer(int, Buffer*, MediaData*)
     }
     buf_set(c.x[2], d->out[slot], d->out_cap, 0, int32_t(d->out_size[slot]));
     dec_format(d, c.x[3]);
+    if (trace() && d->video && (d->n_get < 12 || d->n_get % 300 == 0))
+        log("video: Unity gets video slot %d (%u B, pts %.3f s) at %.0f ms", slot, d->out_size[slot],
+            d->out_pts[slot] / 1e6, now_ms());
+    d->n_get++;
     c.x[0] = kStatusOk;
 }
 
@@ -1609,6 +1679,7 @@ void dec_release_output(CPU& c) {  // ReleaseOutputBufferIndex(int)
     Raise r;
     {
         std::lock_guard lk(d->m);
+        d->n_rel++;
         if (slot >= 0 && size_t(slot) < d->out.size() &&
             std::find(d->free_out.begin(), d->free_out.end(), slot) == d->free_out.end() &&
             std::find(d->ready.begin(), d->ready.end(), slot) == d->ready.end())
