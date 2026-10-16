@@ -172,6 +172,71 @@ nearest, side by side in `docs/media/rebuild/aa-*.jpg`. Health: no `draw without
 (`NX_DUMP_SHADER_MISSES=1` for P6/P7). Phone (by the lead): P0, P5 and the P5 tier with `scene_scale=0.7`, 5 min each
 with cool-down; GPU busy (KGSL) and fence wait, MemAvailable, thermals; then pick the Android defaults.
 
+## 6. Results of the test plan (2026-10-16, PC, Intel UHD ADL-S GT0.5 only, `NX_GPU=integrated`)
+
+Build `0f62b3e` plus one fix found by these runs (below). Each run: the section 5 route, 90 s, `NX_PIPELINED=2`, the
+game's own 60 cap (no `NX_TARGET_FPS`). "Gameplay" = the 60-frame windows of the boat cutscene (the windows that
+upload >= 5 MB a frame: only the 3D gameplay does), "title" = the rest. Fence wait = how long the CPU waited for the GPU
+per frame (the GPU-bound share). Stage = `NX_AA_TIME` GPU time of the scene stage (timestamps around it; includes the
+wait for the scene to finish, an upper bound). Runs with a letter suffix are repeats; single 90 s runs vary by
+2-4 fps (P0 vs P0b, P1 vs P1b).
+
+| Run | Switches | Frame / scene (log) | Gameplay fps | Gameplay fence ms | Title fps | Stage ms |
+|---|---|---|---|---|---|---|
+| P0b | none (game default) | 1920x1080 / 1344x756 | **52.8** | 3.7 | 53.6 | - |
+| P1, P1b | `NX_SCENE_SCALE=1.0` | 1920x1080 / 1920x1080 (`URP asset 58fc0973c0 in use: renderScale 0.70 -> 1.00`) | 37.9, 37.0 | 6.7, 14.9 | 44.7, 43.3 | - |
+| P2, P2b, P2c | `NX_SCENE_SCALE=1.0 NX_FXAA=1` | `FXAA image 1920x1080`, `blit ... reads the scene stage: 1920x1080 FXAA` | 34.2, 38.4, 34.2 | 15.0, 12.3, 7.3 | 41.6-43.8 | 2.0-2.5 |
+| P3c | `NX_FXAA=1` | `FXAA image 1344x756` | **50.4** (P3/P3b: 51.2, 51.7) | 0.5 | 53.9 | 1.2-1.3 |
+| P4 | `NX_FSR=1` | `1344x756 EASU RCAS -> 1920x1080` | 41.8 | 5.4 | 45.4 | **8.1-8.3** |
+| P5, P5b | `NX_RENDER_HEIGHT=1080 NX_DISPLAY_RES=2340x1080 NX_SCENE_SCALE=1.0 NX_FXAA=1` | `target 2340x1080`, `FXAA image 2340x1080` | 26.2, 30.0 | 28.6, 16.3 | 40.1, 40.6 | 1.8-3.2 |
+| P5d | the same without `NX_SCENE_SCALE` (scene 0.7) | `target 2340x1080`, `FXAA image 1638x756` | **45.1** | 1.3 | 50.7 | 1.4-1.5 |
+| P6 | `NX_URP_UPSCALE=fsr` | `upscaling filter 0 -> 3` | 41.5 | 14.7 | 45.7 | - |
+| P7 | `NX_URP_AA=fxaa/smaa` | not run: needs main regenerated with `--hook-wrap 0x4caf250` | | | | |
+
+Health: every run 0 draws without a program / vertex shader / pipeline, no crash, all reached the boat cutscene except
+P0 (a cold start: the first run after the build sat on the loading screen at 90 s; P0b repeats it).
+
+Findings:
+
+* **The scene scale lever works** (R3): the asset in use goes 0.70 -> 1.00 and the scene target follows (1920x1080,
+  2340x1080 with R2). On the iGPU it is the expensive part: scene 1.0 costs ~15 fps in gameplay at 1920x1080 (52.8 ->
+  ~37.5, +2.0 M px) and ~23 at 2340x1080 (P5: 26-30), the fence wait rising to 15-29 ms: **~5-6 ms of iGPU per extra
+  Mpx**, as estimated in section 2. The iGPU is GPU-bound here; the S23 profile is not (section 2).
+* **FXAA on the scene (A1) works and is cheap**: 1.2-1.3 ms at 1344x756, 1.4-1.5 ms at 1638x756, 2.0-2.5 ms at
+  1920x1080 on the iGPU, ~2 fps in gameplay (52.8 -> 50.4-51.7). The UI text is untouched (`aa-text-4x.jpg`: the
+  "INICIAR" glyphs are the same pixels in every run; the P5d row sits lower because the widescreen layout moves it).
+* **Bug found and fixed** (`nvn_draw.cpp`): the stage binds its own pipeline, sets, viewport and scissor, but the
+  replay's `g_bound` cache still remembered the previous draw's; when the blit's viewport equalled the remembered one
+  it was not re-emitted and the blit drew at the stage's last viewport, so with the scene below the frame (0.7) the
+  whole scene came out in the top-left 70% corner (P3, P3b, P5c; `aa-bug-viewport-cache.jpg`, before | after). Runs at
+  scale 1.0 or with EASU (last stage at the blit's size) were not affected. Fix: `g_bound = Bound{}` after the stage.
+  P3c/P5d/P2c are the runs after the fix.
+* **Our FSR 1 (A2) is too heavy on the iGPU**: EASU (fp32, 12 texel fetches per output pixel) + RCAS at 1920x1080 cost
+  ~8 ms; the picture is sharper than the bilinear 0.7 (`aa-character-4x.jpg`, P4) but a full-resolution scene with FXAA
+  looks better for a similar frame rate. Keep it opt-in for weak GPUs only after an FP16 EASU (the Adreno has FP16).
+* **URP's own FSR (A4, P6) is broken in our layer**: the 3D scene is black (only the UI shows on the title);
+  the URP EASU / FinalPost `_RCAS` path needs its own investigation. Do not offer `NX_URP_UPSCALE`.
+* The game's 60 cap hides headroom on the title (53-54 fps in every cheap run); gameplay on the PC is also CPU-bound by
+  the replay (9-12 ms/frame) in the cheap runs, which is why FXAA costs only ~2 fps there.
+
+Pictures (`docs/media/rebuild/`): `aa-character-4x.jpg` (the title's hero, cape and sword, 4x nearest, 6 runs; the
+title background is animated, so the hero moves a few pixels between runs), `aa-text-4x.jpg` (the "INICIAR" button,
+4x), `aa-fullframe.jpg` (P0b today, P2c scene 1.0 + FXAA, P5d the 2340x1080 phone tier), `aa-bug-viewport-cache.jpg`.
+
+### Recommendation after the runs
+
+Phone (S23): **frame 2340x1080 (`render_height=1080`, R2) + FXAA on (A1)** as the default, with **`scene_scale`
+1.0** if the phone test shows the GPU absorbs it (the S23 waits ~0.05-1.5 ms on the GPU per frame today, against
+~5-6 ms per extra Mpx on this iGPU and an estimated ~1 ms on the Adreno 740: 1.0 adds ~2 Mpx). If the phone test
+shows GPU time rising past the frame budget, ship scene 0.7 at 2340x1080 + FXAA (the P5d tier: the iGPU kept 45 fps
+there, 85% of today). FSR off by default. The user's current `config.txt` (`render_height=1080`, `fsr=1`) gives the
+P4-like path (EASU 1638x756 -> 2340x1080 + RCAS): on the iGPU that is the most expensive option; suggest
+`fsr=0`, `fxaa=1` instead.
+
+PC: keep the frame and scene defaults; turning **FXAA on by default on PC is reasonable** (-2 fps on the iGPU, the
+picture loses the stair-steps of the 0.7 scene), scene 1.0 stays an option for discrete GPUs (`NX_SCENE_SCALE=1.0`).
+Defaults are not changed in the code by this test: that is for the lead to decide.
+
 ## Files
 
 `runtime/src/nvn/nvn_aa.{cpp,h}`, `runtime/src/nvn/nvn_aa_spirv.inc` (generated by `tools/gen_aa_shaders.py` from

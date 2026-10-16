@@ -305,6 +305,9 @@ bool draw(VkCommandBuffer cb, const Targets& t, uint32_t mode, bool indexed, con
     uint32_t gathered = gather_textures(*shaders);
     // The scene's blit into the window texture reads the scene stage's output (FXAA / FSR 1, nvn_aa.cpp).
     const bool scene_stage = fs && scene_aa_on() && scene_aa_apply(cb, t, fs->hash);
+    // The stage bound its own pipeline, sets, viewport and scissor: what g_bound remembers is no longer bound (the
+    // blit's viewport was skipped as unchanged and the scene came out at the stage's last size, a 0.7 corner).
+    if (scene_stage) g_bound = Bound{};
     // A pass that neither tests nor writes depth but keeps its depth image bound while sampling that same image (the
     // world map's depth-to-colour linearization, fs 0aa56d1b): on Metal the image is then attached and read in one
     // encoder, which is undefined, and the copy came out 0 everywhere; the composite then took the player for
