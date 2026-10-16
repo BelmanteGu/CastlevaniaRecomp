@@ -249,3 +249,51 @@ cd private/agent-video/harness && clang++ -O2 -std=gnu++20 -I../../../runtime/in
 ./bench ../out/clips/RW_CT01_Prologue_1920_1080.m4v seek 1.033 2.167 …                          # 4.2
 NX_VIDEO_OUT_SLOTS=12 NX_VIDEO_AHEAD=8 ./bench ../out/clips/RW_CT01_Prologue_1920_1080.m4v sim 25 4 40   # 4.3
 ```
+
+## 8. Results of A + B (2026-10-16, PC, iGPU, full game, `NX_VIDEO=1`)
+
+**The picture is on screen.** `docs/media/rebuild/video-prologue-02280.jpg` ("1499"), `-02580` ("Paris"), `-03060` (the
+rose window), `-03660` (Paris burning). It took three fixes beyond the shaders:
+
+1. **The shaders (A).** Translated with the documented harness (.NET 10.0.401 and Ryubing a82350bb77, user-local
+   under `private/third_party`) and checked with `spirv-val`. The five `.spv` and their `results.tsv` rows went into the
+   data pack's `spirv/` (`private/castlevania/spirv`, the folder the APK packs). The fragment shader is Unity's
+   YCbCr→RGB: Y from `.w` of the R8 texture (swizzle 0002), CbCr from `.xy` of the RG8 one, the BT.709 matrix in c3,
+   then an sRGB curve. `15466624e4f95c9e` needed the harness's retry (`ok-retry`).
+2. **NVN QUADS.** The blit is `mode 7 arrays count 4` (QUADS). The pipeline maps 7 to a triangle list, and
+   `nvn_enums.cpp`'s comment "quads are split by the caller" was not true: only one triangle was drawn, half the
+   screen. `runtime/src/nvn/nvn_draw.cpp` now draws non-indexed quads through generated indices (0,1,2, 0,2,3 per
+   quad). Indexed quads are still not split.
+3. **Where Unity wants the frame.** Unity memaligns w×h×3/2 bytes of its own, hands them to `GetOutputBuffer` with
+   `SetDataAndCapacity` (main+0x126d6e8), and uploads the planes from that memory. Our decoder pointed the Buffer at its
+   own slot instead, so Unity uploaded zeros. `GetOutputBuffer` now copies into the caller's memory when the Buffer
+   brings its own (`video_libmovie.cpp`).
+4. **The upload copies.** Unity records `CopyBufferToTexture` from its staging ring before it fills it.
+   `nvn_copy.cpp` read the source at record time. Copies of 1 MB or more are now read when replayed (`TexelWrite.source`,
+   `nvn.h`; `NX_COPY_DEFERRED_MIN`). Smaller ones (the water LUTs this path was written for) are unchanged. In the end
+   fix 3 was the cause of the zeros, but the replay-time read is also what NVN's semantics call for.
+
+**Pacing is still not right.**
+
+* The clip skips: 64 SeekTo calls, one every ~1.7 s, against one every ~1.3 s before.
+* Unity presents 9-23 video frames/s while the game runs at **24.4-26.7 fps** (fence wait ~20 ms, upload ~15 MB per
+  frame).
+* Unity's demux runs 225-960 steps/s, the decoders never wait for input (refusals are a handful), and with B there are
+  always 12 frames ready. So **option C is not needed**: the decoder is ahead, and the limit is the game's frame rate,
+  which stays below the clip's 30 fps.
+* The ~15 MB per frame are buffer copies of the game's own draws (~1,000 replayed draws per frame during the clip; the
+  copies of 60 KB or more add up to ~1.6 MB, so the rest is many small ones). The game renders a scene behind the
+  video. That is the iGPU's cost of the game, not of the video.
+
+**Not done:** NX_VIDEO stays off by default (`kVideoDefaultOn = false`). The picture works, but the playback is not
+smooth on the iGPU and the sound is cut at every skip. Next steps:
+
+1. A test with skipOnDrop off (option D: no seeks, so continuous sound and every frame shown; the video runs ~17 %
+   slow when the game is at 25 fps).
+2. Or make the game reach 30 fps during clips (render cost of the scene behind the video).
+
+The Android path (AMediaCodec) uses the same Unity blit, so it needs the same shaders (they come with the APK's
+`spirv/`), the same QUADS and copy fixes (shared runtime), and the same `GetOutputBuffer` copy (shared file).
+
+New debug switches: `NX_TRACE_TEXEL_WRITES=<w>x<h>` (`nvn_objects.cpp`, `nvn_copy.cpp`, `nvn_pipeline.cpp`),
+`NX_TRACE_VS_ROWS=1` (`nvn_draw_trace.cpp`), `NX_TRACE_BIG_COPIES=<bytes>` (`nvn_dedup.cpp`).

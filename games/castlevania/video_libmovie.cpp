@@ -360,9 +360,11 @@ struct OutFrame {
 // Unity acquires every ready output at once (main+0x126c5a0) and releases each one right after GetOutputBuffer,
 // BEFORE it uploads or copies the data (main+0x126cae4). So a released slot goes to the back of a FIFO and is
 // refilled last: the data Unity is still reading stays put for the next kOut-1 frames.
-// Tuning switches for the pacing study (docs/castlevania/studies/video-playback-1610.md); the defaults are the
-// first version's. NX_VIDEO_OUT_SLOTS: video output buffers handed to Unity; NX_VIDEO_AHEAD: decoded video frames
-// kept host-side before input stops.
+// Video buffering (docs/castlevania/studies/video-playback-1610.md section 4.3): NX_VIDEO_OUT_SLOTS output buffers
+// handed to Unity (default 12; the first version had 6) and NX_VIDEO_AHEAD decoded video frames kept host-side before
+// input stops (default 8; was 2). With 6/2 the clip's interleave (~10 video samples, then the audio of that third of a
+// second) blocked the audio behind video that could not go in: 27 audio underruns per 1000 frames in the model, 2 at
+// 12/8. 12 x 3.1 MB of guest memory at 1080p.
 size_t env_int(const char* name, size_t def) {
     const char* v = std::getenv(name);
     return v && *v ? size_t(std::strtoul(v, nullptr, 10)) : def;
@@ -387,7 +389,7 @@ struct DecoderHost {
     uint64_t n_refused_pending = 0, n_refused_empty = 0;  // AcquireInputBufferIndex answered "none": why
     ExtractorHost* source = nullptr;
     DecBackend bk;
-    size_t max_pending() const { return video ? env_int("NX_VIDEO_AHEAD", 2) : 8; }
+    size_t max_pending() const { return video ? env_int("NX_VIDEO_AHEAD", 8) : 8; }
     bool can_accept() const { return started && !eos_in && pending.size() < max_pending(); }
 };
 
@@ -1427,7 +1429,7 @@ void dec_configure(CPU& c) {  // Configure(MediaData*)
         return;
     }
     d->opened = true;
-    int n_in = 4, n_out = d->video ? int(std::clamp<size_t>(env_int("NX_VIDEO_OUT_SLOTS", 6), 2, 64)) : 16;
+    int n_in = 4, n_out = d->video ? int(std::clamp<size_t>(env_int("NX_VIDEO_OUT_SLOTS", 12), 2, 64)) : 16;
     d->in_cap = d->video ? std::max<uint64_t>(2u << 20, uint64_t(d->width) * d->height) : 0x10000;
     d->out_cap = d->video ? uint64_t(d->width) * d->height * 3 / 2 + 0x1000 : 0x10000;
     for (int k = 0; k < n_in; k++) d->in.push_back(pool_get(d->in_cap)), d->free_in.push_back(k);
@@ -1644,7 +1646,23 @@ void dec_get_output_md(CPU& c) {  // GetOutputBuffer(int, Buffer*, MediaData*)
         c.x[0] = kStatusError;
         return;
     }
-    buf_set(c.x[2], d->out[slot], d->out_cap, 0, int32_t(d->out_size[slot]));
+    // The caller's Buffer may bring its own memory: Unity's video path (main+0x126d6e8) memaligns w*h*3/2 bytes, hands
+    // them over with SetDataAndCapacity and uploads the planes from that memory, not from the Buffer afterwards. So the
+    // frame is copied into it (libmovie's GetOutputBuffer copies too). Pointing the Buffer at our slot instead left
+    // Unity's memory zero: a flat purple picture. Without memory of its own (the audio path) it gets our slot.
+    uint64_t own = ld<uint64_t>(c.x[2] + kBufData), own_cap = ld<uint64_t>(c.x[2] + kBufCapacity);
+    uint32_t n = d->out_size[slot];
+    for (uint64_t a : d->out)  // a Buffer we filled before still names one of our slots: not the caller's memory
+        if (own >= a && own < a + d->out_cap) own = 0;
+    for (uint64_t a : d->in)
+        if (own >= a && own < a + d->in_cap) own = 0;
+    if (own && own_cap >= n) {
+        std::memcpy(reinterpret_cast<void*>(own), reinterpret_cast<const void*>(d->out[slot]), n);
+        st<int32_t>(c.x[2] + kBufOffset, 0);
+        st<int32_t>(c.x[2] + kBufSize, int32_t(n));
+    } else {
+        buf_set(c.x[2], d->out[slot], d->out_cap, 0, int32_t(n));
+    }
     dec_format(d, c.x[3]);
     if (trace() && d->video && (d->n_get < 12 || d->n_get % 300 == 0))
         log("video: Unity gets video slot %d (%u B, pts %.3f s) at %.0f ms", slot, d->out_size[slot],

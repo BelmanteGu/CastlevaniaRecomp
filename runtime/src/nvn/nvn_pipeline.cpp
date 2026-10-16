@@ -492,7 +492,14 @@ void apply_texel_writes(VkCommandBuffer cb, Texture& t, GpuImage& img) {
     bool is3d = img.view_type == VK_IMAGE_VIEW_TYPE_3D;
     for (const auto& w : writes) {
         if (w.level >= img.levels) continue;
-        Upload u = upload(w.data.data(), w.data.size(), 16);
+        if (w.source && std::getenv("NX_TRACE_TEXEL_WRITES")) {
+            static int n = 0;
+            if (n++ < 40)
+                log("nvn: replayed copy of %llu bytes into %ux%u: %02x %02x %02x %02x .. mid %02x %02x .. 3/4 %02x",
+                    (unsigned long long)w.size, img.width, img.height, w.source[0], w.source[1], w.source[2], w.source[3],
+                    w.source[w.size / 2], w.source[w.size / 2 + 1], w.source[w.size * 3 / 4]);
+        }
+        Upload u = w.source ? upload(w.source, w.size, 16) : upload(w.data.data(), w.data.size(), 16);
         VkBufferImageCopy r{};
         r.bufferOffset = u.offset;
         r.imageSubresource = {img.aspect == (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)

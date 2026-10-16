@@ -429,6 +429,23 @@ bool draw(VkCommandBuffer cb, const Targets& t, uint32_t mode, bool indexed, con
         bool q = zero_draws_on() && zero_draws_begin(cb, vs->hash + " " + (fs ? fs->hash : std::string("-")));
         p_vkCmdDrawIndexed(cb, count, uint32_t(std::max(1, c.i[3])), 0, c.i[1], uint32_t(c.i[2]));
         if (q) zero_draws_end(cb);
+    } else if (mode == 7) {
+        // NVN QUADS (Vulkan has none; the pipeline is a triangle list): each 4 vertices become 2 triangles through
+        // generated indices. Unity draws its blits so, e.g. the video player's YCbCr->RGB pass, which drew half the
+        // screen (docs/castlevania/studies/video-playback-1610.md).
+        uint32_t first = uint32_t(c.i[0]), quads = uint32_t(c.i[1]) / 4;
+        Upload u = upload_alloc(uint64_t(quads) * 6 * 4, 16);
+        auto* idx = reinterpret_cast<uint32_t*>(u.ptr);
+        for (uint32_t k = 0; k < quads; k++) {
+            uint32_t v = first + k * 4;
+            uint32_t* o = idx + k * 6;
+            o[0] = v, o[1] = v + 1, o[2] = v + 2, o[3] = v, o[4] = v + 2, o[5] = v + 3;
+        }
+        p_vkCmdBindIndexBuffer(cb, u.buffer, u.offset, VK_INDEX_TYPE_UINT32);
+        g_bound.has_index = false;  // the next indexed draw binds its own
+        bool q = zero_draws_on() && zero_draws_begin(cb, vs->hash + " " + (fs ? fs->hash : std::string("-")));
+        p_vkCmdDrawIndexed(cb, quads * 6, uint32_t(std::max(1, c.i[3])), 0, 0, uint32_t(c.i[2]));
+        if (q) zero_draws_end(cb);
     } else {
         bool q = zero_draws_on() && zero_draws_begin(cb, vs->hash + " " + (fs ? fs->hash : std::string("-")));
         p_vkCmdDraw(cb, uint32_t(c.i[1]), uint32_t(std::max(1, c.i[3])), uint32_t(c.i[0]), uint32_t(c.i[2]));

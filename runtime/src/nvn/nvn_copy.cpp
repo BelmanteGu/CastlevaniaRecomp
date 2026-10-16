@@ -49,6 +49,16 @@ void CopyTextureToTexture(CPU& c) {
 // water-0610.md). The source is read now, at record time (the ring is reused), tightly packed rows of whole blocks, and
 // handed to the texture like nvnTextureWriteTexels data (applied before its next use). Strided sources (SetCopyRowStride)
 // and sources the GPU writes are not handled. Castlevania only; NX_CASTLEVANIA_BUFFER_TEXTURE=0 turns it off.
+
+// NX_TRACE_TEXEL_WRITES=<width>x<height>: every texel write (WriteTexels, CopyBufferToTexture) into textures of that
+// size, with the first data bytes (the video planes, docs/castlevania/studies/video-playback-1610.md).
+inline bool trace_texel_writes(uint32_t w, uint32_t h) {
+    static const char* e = std::getenv("NX_TRACE_TEXEL_WRITES");
+    static uint32_t tw = 0, th = 0;
+    static const bool parsed = e && std::sscanf(e, "%ux%u", &tw, &th) == 2;
+    return parsed && w == tw && h == th;
+}
+
 void CopyBufferToTexture(CPU& c) {
     static const bool on = [] {
         const char* e = std::getenv("NX_CASTLEVANIA_BUFFER_TEXTURE");
@@ -58,6 +68,9 @@ void CopyBufferToTexture(CPU& c) {
     uint64_t region = c.x[4], off = 0;
     MemoryPool* pool = t && region ? pool_at_gpu(c.x[1], &off) : nullptr;
     static std::atomic<uint64_t> n{0};
+    if (t && !pool && trace_texel_writes(t->width, t->height))
+        log("nvn: texel write (CopyBufferToTexture) into %llx from %llx: pool NOT found", (unsigned long long)c.x[2],
+            (unsigned long long)c.x[1]);
     if (!pool) {
         if (n++ < 5)
             log("nvn: CopyBufferToTexture %llx -> texture %llx not copied%s", (unsigned long long)c.x[1],
@@ -75,7 +88,30 @@ void CopyBufferToTexture(CPU& c) {
     uint64_t size = uint64_t((w.w + bw - 1) / bw) * bytes * ((w.h + bh - 1) / bh) * w.d;
     if (!size || size > (64ull << 20)) return;
     const auto* src = reinterpret_cast<const uint8_t*>(pool_host(*pool, off));
+    // Large copies are read when replayed. Unity's video player (GfxDevice upload of the NV12 planes, 1-2 MB a frame)
+    // records the copy first and fills the staging ring after: read at record time, the planes held the ring's old
+    // bytes (0x00 / 0x10), a flat purple picture (docs/castlevania/studies/video-playback-1610.md). Small copies (the
+    // water LUTs and atlas this was written for) keep the record-time read. NX_COPY_DEFERRED_MIN=<bytes> moves the
+    // threshold (0: never deferred).
+    static const uint64_t deferred_min = [] {
+        const char* e = std::getenv("NX_COPY_DEFERRED_MIN");
+        return e ? std::strtoull(e, nullptr, 10) : 1000000ull;
+    }();
+    if (deferred_min && size >= deferred_min) {
+        w.source = src, w.size = size;
+        if (trace_texel_writes(t->width, t->height))
+            log("nvn: texel write (CopyBufferToTexture) into %llx from %llx: %ux%u at %u,%u, %llu bytes, read at replay",
+                (unsigned long long)c.x[2], (unsigned long long)c.x[1], w.w, w.h, w.x, w.y, (unsigned long long)size);
+        std::lock_guard lk(objects_lock());
+        t->writes.push_back(std::move(w));
+        t->has_writes.store(true, std::memory_order_release);
+        return;
+    }
     w.data.assign(src, src + size);
+    if (trace_texel_writes(t->width, t->height))
+        log("nvn: texel write (CopyBufferToTexture) into %llx from %llx: %ux%u at %u,%u, %llu bytes: %02x %02x %02x %02x .. "
+            "mid %02x %02x", (unsigned long long)c.x[2], (unsigned long long)c.x[1], w.w, w.h, w.x, w.y,
+            (unsigned long long)size, w.data[0], w.data[1], w.data[2], w.data[3], w.data[size / 2], w.data[size / 2 + 1]);
     if (n++ < 20)
         log("nvn: CopyBufferToTexture into %llx (%ux%u fmt %#x): %ux%ux%u at %u,%u,%u level %u",
             (unsigned long long)c.x[2], t->width, t->height, t->format, w.w, w.h, w.d, w.x, w.y, w.z, w.level);

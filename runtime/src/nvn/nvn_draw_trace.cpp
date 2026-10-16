@@ -344,6 +344,19 @@ void trace_draw(const Targets& t, uint32_t mode, bool indexed, const Cmd& c, con
                           tx && tx->image && tx->image->rendered ? " rt" : "");
             tex += b;
         }
+        // NX_TRACE_VS_ROWS=1: the vertex attributes, and every block of the vertex stage with its bound size, row by row
+        // (12 rows at most).
+        if (std::getenv("NX_TRACE_VS_ROWS")) {
+            for (size_t k = 0; k < g_state.attribs.size(); k++)
+                log("  attrib %zu: format %#x offset %u stream %u", k, g_state.attribs[k].format, g_state.attribs[k].offset,
+                    g_state.attribs[k].stream);
+            for (int blk = 0; blk < 6; blk++)
+                if (const Range& u = g_state.uniforms[0][blk]; u.address)
+                    if (auto* f = reinterpret_cast<const float*>(guest_bytes(u.address)))
+                        for (uint64_t row = 0; row < std::min<uint64_t>(u.size / 16, 12); row++)
+                            log("  vs block %d (size %llu) row %llu: %g %g %g %g", blk, (unsigned long long)u.size,
+                                (unsigned long long)row, f[4 * row], f[4 * row + 1], f[4 * row + 2], f[4 * row + 3]);
+        }
         if (std::getenv("NX_TRACE_VS_BLOCKS"))
             if (const Range& u = g_state.uniforms[0][0]; u.address)
                 if (auto* f = reinterpret_cast<const float*>(guest_bytes(u.address)))

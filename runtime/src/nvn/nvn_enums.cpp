@@ -83,7 +83,7 @@ VkPrimitiveTopology vk_topology(uint32_t mode) {
         case 3: return VK_PRIMITIVE_TOPOLOGY_LINE_STRIP;
         case 5: return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP;
         case 6: return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN;
-        default: return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;  // 4; 7 quads are split by the caller
+        default: return VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;  // 4; 7 quads: non-indexed ones get generated indices (nvn_draw.cpp)
     }
 }
 

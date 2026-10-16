@@ -57,6 +57,12 @@ Upload dedup_upload(const uint8_t* p, uint64_t size, uint64_t padded, uint64_t a
         g_saved += padded;
         return e->upload;
     }
+    // NX_TRACE_BIG_COPIES=<bytes>: log copies at least that big (the first 200), to find what a frame re-copies.
+    static const uint64_t big = std::getenv("NX_TRACE_BIG_COPIES") ? std::strtoull(std::getenv("NX_TRACE_BIG_COPIES"), nullptr, 10) : 0;
+    static int big_n = 0;
+    if (big && size >= big && big_n++ < 3000)
+        log("nvn: big buffer copy %llu bytes from host %p (replayed draw %llu)", (unsigned long long)size,
+            static_cast<const void*>(p), (unsigned long long)g_stats.done);
     Upload u = upload_alloc(padded, align);
     std::memcpy(u.ptr, p, size);
     if (padded > size) std::memset(u.ptr + size, 0, padded - size);

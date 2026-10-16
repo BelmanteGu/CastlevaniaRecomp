@@ -531,6 +531,16 @@ void release_kept(uint64_t key) {
 // nvnTextureWriteTexels(const NVNtexture*, const NVNtextureView*, const NVNcopyRegion*, const void* data) and the
 // Strided form (+ ptrdiff_t rowStride, ptrdiff_t imageStride). NVNcopyRegion: {int x, y, z, width, height, depth}.
 // The driver would swizzle the texels into the texture's memory; we keep them for the GPU image instead.
+
+// NX_TRACE_TEXEL_WRITES=<width>x<height>: every texel write (WriteTexels, CopyBufferToTexture) into textures of that
+// size, with the first data bytes (the video planes, docs/castlevania/studies/video-playback-1610.md).
+inline bool trace_texel_writes(uint32_t w, uint32_t h) {
+    static const char* e = std::getenv("NX_TRACE_TEXEL_WRITES");
+    static uint32_t tw = 0, th = 0;
+    static const bool parsed = e && std::sscanf(e, "%ux%u", &tw, &th) == 2;
+    return parsed && w == tw && h == th;
+}
+
 void write_texels(CPU& c, uint64_t row_stride, uint64_t image_stride) {
     auto* t = get<Texture>(c.x[0]);
     uint64_t region = c.x[2], data = c.x[3];
@@ -563,6 +573,10 @@ void write_texels(CPU& c, uint64_t row_stride, uint64_t image_stride) {
     static std::map<uint64_t, uint64_t> counts;
     std::lock_guard lk(objects_lock());
     uint64_t n = ++counts[c.x[0]];
+    if (trace_texel_writes(t->width, t->height) && w.data.size() >= 8)
+        log("nvn: texel write (WriteTexels) into %llx: %ux%u at %u,%u stride %llu, bytes %02x %02x %02x %02x .. mid %02x",
+            (unsigned long long)c.x[0], w.w, w.h, w.x, w.y, (unsigned long long)row_stride, w.data[0], w.data[1], w.data[2],
+            w.data[3], w.data[w.data.size() / 2]);
     if (n == 1 || n == 100 || n == 1000)
         log("nvn: WriteTexels #%llu into %llx (%ux%u fmt %#x): %ux%ux%u at %u,%u,%u level %u", (unsigned long long)n,
             (unsigned long long)c.x[0], t->width, t->height, t->format, w.w, w.h, w.d, w.x, w.y, w.z, w.level);
