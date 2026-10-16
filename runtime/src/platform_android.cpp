@@ -13,6 +13,7 @@
 #include <android/window.h>
 #include <android_native_app_glue.h>
 #include <dlfcn.h>
+#include <sys/resource.h>
 #include <fcntl.h>
 #include <jni.h>
 #include <pthread.h>
@@ -33,6 +34,7 @@
 #include <fstream>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #define VK_NO_PROTOTYPES
@@ -568,7 +570,45 @@ static void request_all_files_access(android_app* app) {
 
 static bool has_data(const std::string& root) { return access((root + "/analysis/main.bin").c_str(), R_OK) == 0; }
 
+// The game library's code (hundreds of MB of recompiled guest code) is paged in from the APK as it first runs: on the
+// Galaxy S23 the game's main thread took 14,000 major page faults per 600 frames in its first minutes of play (hitches
+// in a new area). A low-priority thread reads the executable segments ahead of it, one byte per page, so the faults
+// land there. NX_PREFAULT=0: off.
+static void prefault_own_code() {
+    if (const char* e = std::getenv("NX_PREFAULT"); e && e[0] == '0') return;
+    Dl_info self{};
+    if (!dladdr(reinterpret_cast<void*>(&prefault_own_code), &self) || !self.dli_fname) return;
+    struct Range {
+        uintptr_t lo, hi;
+    };
+    static std::vector<Range> ranges;
+    // The library's executable mappings, from /proc/self/maps ("lo-hi r-xp offset dev inode path").
+    std::ifstream maps("/proc/self/maps");
+    std::string line, path = self.dli_fname;
+    while (std::getline(maps, line)) {
+        if (line.size() < path.size() || line.compare(line.size() - path.size(), path.size(), path) != 0) continue;
+        unsigned long lo = 0, hi = 0;
+        char perms[5] = {};
+        if (std::sscanf(line.c_str(), "%lx-%lx %4s", &lo, &hi, perms) == 3 && perms[2] == 'x') ranges.push_back({lo, hi});
+    }
+    std::thread([] {
+        setpriority(PRIO_PROCESS, 0, 10);
+        uint64_t t0 = nx::plat::monotonic_ns(), bytes = 0;
+        const uintptr_t page = uintptr_t(getpagesize());
+        for (const Range& r : ranges) {
+            uintptr_t lo = r.lo & ~(page - 1);
+            madvise(reinterpret_cast<void*>(lo), r.hi - lo, MADV_WILLNEED);
+            volatile uint8_t sink = 0;
+            for (uintptr_t a = lo; a < r.hi; a += page) sink = sink + *reinterpret_cast<const volatile uint8_t*>(a);
+            bytes += r.hi - lo;
+        }
+        nx::log("platform: game code paged in ahead (%.0f MB in %.1f s)", double(bytes) / 1e6,
+                double(nx::plat::monotonic_ns() - t0) / 1e9);
+    }).detach();
+}
+
 extern "C" void android_main(android_app* app) {
+    prefault_own_code();
     using namespace nx::plat;
     g_app = app;
     // Game data: Internal storage/<game title> (put there by the player, needs all-files access) or the app's own
