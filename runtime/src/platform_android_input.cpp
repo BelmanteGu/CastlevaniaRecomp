@@ -201,9 +201,9 @@ void read_pad(PadState& p) {
             float dx = (t.x - t.x0) / radius, dy = (t.y - t.y0) / radius;
             p.lx = int32_t(std::clamp(dx, -1.f, 1.f) * kStickMax);
             p.ly = int32_t(std::clamp(-dy, -1.f, 1.f) * kStickMax);
-            // A drawn layout's stick pushed nearly all the way holds Y too (Wonder: dash), so running needs no second
-            // thumb on the right side.
-            if (drawn && std::abs(dx) > 0.85f) p.buttons |= kY;
+            // Wonder's fixed layout: the stick pushed nearly all the way holds Y too (dash), so running needs no second
+            // thumb. Never with a run-time layout (Castlevania: Y is attack, so walking forward attacked).
+            if (drawn && std::abs(dx) > 0.85f) p.buttons |= touch_stick_full_tilt();
         } else {
             p.buttons |= t.button & ~kTouchMenu;
         }

@@ -16,6 +16,10 @@ struct TouchButton {
 const TouchButton* touch_buttons(size_t& count);
 // The button under (x, y) (0..1 across the screen; aspect = width / height), or 0.
 uint64_t touch_hit(float x, float y, float aspect);
+// The button the stick holds while pushed nearly all the way sideways (|dx| > 0.85 of its travel), or 0. Only the fixed
+// Wonder layout has one (Y: dash). A run-time layout (Castlevania, where Y is ATTACK) has none: full tilt there must stay
+// plain movement (docs/castlevania/studies/touch-stick-1510.md).
+uint64_t touch_stick_full_tilt();
 
 // A layout set at run time (the Castlevania launcher's GameActivity.nativeSetLayout, the player's own positions and
 // sizes) replaces the game's fixed one. kTouchMenu: the launcher's menu button, reported to Java, never to the game.

@@ -54,6 +54,12 @@ const TouchButton* touch_buttons(size_t& count) {
     return wonder ? kWonder : nullptr;
 }
 
+uint64_t touch_stick_full_tilt() {
+    if (g_custom_count) return 0;  // the player's own layout: the stick only moves
+    static const bool wonder = std::strcmp(game::kInfo.id, "wonder") == 0;
+    return wonder ? kY : 0;
+}
+
 uint64_t touch_hit(float x, float y, float aspect) {
     size_t n = 0;
     const TouchButton* b = touch_buttons(n);
