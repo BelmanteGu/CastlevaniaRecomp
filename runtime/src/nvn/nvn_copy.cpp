@@ -59,6 +59,32 @@ inline bool trace_texel_writes(uint32_t w, uint32_t h) {
     return parsed && w == tw && h == th;
 }
 
+// Textures holding a deferred copy whose source is still the guest's memory (under objects_lock()).
+std::vector<uint64_t> g_deferred_copies;
+
+}  // namespace
+
+// The deferred copies' guest bytes are taken now: on submit (the game filled its staging ring before submitting) and
+// before a memory pool is freed. Left to the replay, a copy into a texture that is not drawn again for a while (a
+// stage's textures, uploaded while the next one loads) read the pool after the game had freed it: SIGSEGV on the
+// replay thread "after a certain stage" (S23, 2026-10-16, docs/castlevania/studies/replay-crash-1610.md).
+void resolve_deferred_copies() {
+    std::vector<uint64_t> textures;
+    {
+        std::lock_guard lk(objects_lock());
+        textures.swap(g_deferred_copies);
+    }
+    for (uint64_t texture : textures) {
+        auto* t = get<Texture>(texture);  // takes the lock itself, as in CopyBufferToTexture
+        if (!t) continue;
+        std::lock_guard lk(objects_lock());
+        for (auto& w : t->writes)
+            if (w.source) w.data.assign(w.source, w.source + w.size), w.source = nullptr;
+    }
+}
+
+namespace {
+
 void CopyBufferToTexture(CPU& c) {
     static const bool on = [] {
         const char* e = std::getenv("NX_CASTLEVANIA_BUFFER_TEXTURE");
@@ -105,6 +131,7 @@ void CopyBufferToTexture(CPU& c) {
         std::lock_guard lk(objects_lock());
         t->writes.push_back(std::move(w));
         t->has_writes.store(true, std::memory_order_release);
+        g_deferred_copies.push_back(c.x[2]);
         return;
     }
     w.data.assign(src, src + size);

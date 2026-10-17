@@ -69,6 +69,8 @@ struct ObjectsLock {
     void unlock_shared() { m.unlock_shared(); }
 };
 ObjectsLock& objects_lock();
+// nvn_copy.cpp: the deferred CopyBufferToTexture sources read into owned bytes (on submit, before a pool is freed).
+void resolve_deferred_copies();
 std::unordered_map<uint64_t, std::unique_ptr<Object>>& objects();
 
 // Texture incarnations (nvn_incarnation.cpp, docs/nvn/DEBUG.md #55). Game threads re-initialize and finalize texture
@@ -223,8 +225,8 @@ struct Texture : Object {
     struct TexelWrite {
         uint32_t level = 0, x = 0, y = 0, z = 0, w = 0, h = 0, d = 0;
         std::vector<uint8_t> data;  // rows of whole blocks, tightly packed
-        // A large CopyBufferToTexture (nvn_copy.cpp): the source is read when the copy is replayed, not when it is
-        // recorded; `data` stays empty and `size` bytes are taken from here.
+        // A large CopyBufferToTexture (nvn_copy.cpp): `size` bytes from here, read into `data` on the next submit
+        // (resolve_deferred_copies), not when the copy is recorded.
         const uint8_t* source = nullptr;
         uint64_t size = 0;
     };

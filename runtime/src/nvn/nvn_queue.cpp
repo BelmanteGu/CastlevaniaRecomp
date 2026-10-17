@@ -156,6 +156,7 @@ void QueueSubmitCommands(CPU& c) {  // (NVNqueue*, int count, const NVNcommandHa
             log("nvn list: submit %llx handle %llu (%zu cmds)", (unsigned long long)c.x[0],
                 (unsigned long long)ld<uint64_t>(c.x[2] + 8 * k), l ? l->cmds.size() : 0);
         }
+    resolve_deferred_copies();  // the replay never reads guest memory the game may free meanwhile (nvn_copy.cpp)
     if ((submitted & 1023) == 0) log("nvn: %llu handles submitted, %llu unknown", (unsigned long long)submitted, (unsigned long long)missing);
     // NX_DEFERRED_SNAPSHOT=1: read the Deferred arrays here; by default they are read when the submit is replayed.
     static const bool snap = std::getenv("NX_DEFERRED_SNAPSHOT") != nullptr;

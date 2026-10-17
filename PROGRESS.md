@@ -18,6 +18,14 @@ Living log, newest first. Dates are 2026. The original port (05/10-08/10, code l
 | Frame rate | game targets 30 in gameplay; `NX_TARGET_FPS` unlock written, not run | **unlocked on the PC: ~80 fps (was 60), same game speed** (`NX_TARGET_FPS=120`) |
 | Performance | replay thread default (written after the user's session), x86-64-v3 option, mobile plan | **60 fps steady on the PC** (replay thread; was ~50) |
 
+## 16/10 (night): the S23 crash at a stage change
+
+- The user's S23 closed the game after ~3 minutes, at a stage change. Tombstone: SIGSEGV on the `nvn replay` thread,
+  inside `apply_texel_writes`. A ≥1 MB `CopyBufferToTexture`, deferred to the replay for the video, read a staging
+  pool the game had already freed: the texture was not drawn again until later. Now the bytes are read on the next
+  submit and before any pool is freed (`resolve_deferred_copies`; `docs/castlevania/studies/replay-crash-1610.md`).
+  Both APKs rebuilt.
+
 ## 16/10: phone fixes, picture quality, the intro video, a new APK
 
 - **Phone profile** (S23, simpleperf, gameplay): GPU fence wait 0.05 ms, the game's main thread ~83% busy on the X3
