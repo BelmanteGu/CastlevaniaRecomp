@@ -88,6 +88,10 @@ void pipeline_cache_save();
 void note_pipeline_created(uint64_t ns);
 void note_astc_decoded(uint64_t ns);
 void creation_log(uint64_t frames);
+// nvn_pipeline_warm.cpp: pipelines of earlier runs built ahead of the draws that need them (once per present).
+void pipeline_warm_step();
+void pipeline_manifest_flush();
+void pipeline_warm_log();
 Upload upload(const void* data, uint64_t size, uint64_t align);
 
 // Descriptor sets for this submit (freed when it completes).

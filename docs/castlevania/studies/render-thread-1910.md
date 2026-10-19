@@ -58,8 +58,21 @@ Compare `real_proc`, `syscall`, `malloc` against section 1 and the fps/thread li
 - Result on the PC (NVIDIA, cap 144, gameplay route, `NX_STATE_MEMO_CHECK=1`, 0 mismatches): median 143.8 fps, main thread 86.5% (was 88-93%). The cap is now the limit here, so this machine can no longer rank further changes.
 - Refuted: affinity changes, inlining tiny functions, a `floorf` override (wrong symbol attribution), `spirv-opt` (GPU ~2%).
 
-## 8. What is left (not done)
+## 8. Pipelines built ahead (first-run hitches)
+Each pipeline is compiled by the driver at its first draw (`graphics_pipeline`, `nvn_pipeline.cpp`). Real phone, warm cache: 352 pipelines
+in 173 ms, worst window 5 ms; first run: 561 pipelines in 1.4 s, worst window 92 ms. So the cost is the first use on a device.
+- `runtime/src/nvn/nvn_pipeline_warm.cpp`: every pipeline made is written to `<data root>/pipelines.manifest` (two shader hashes + `PipelineKey`
+  with its pointers zeroed; GPU independent, header checks `sizeof(PipelineKey)`). `pipeline_warm_step()` runs once per `gpu_present` (under the
+  `g_gpu` lock, the same one the replay holds, so the static maps in `nvn_pipeline.cpp` need no lock) and creates entries whose shaders
+  `shader_by_hash` already knows, for `NX_PIPELINE_WARM_MS` (default 3, 0 = off). The rest waits and is retried.
+- Test (integrated GPU, `NX_PIPELINE_CACHE=0`, 130 s route): 179 of 203 entries built ahead (743 ms spread over the frames), 19 never had
+  their shaders loaded in that route, ~5 still made at the draw. fps equal (57.1 / 57.4 median). The PC cannot show the gain: the NVIDIA driver keeps
+  its own shader cache on disk (the no-warm control made 197 pipelines in 9 ms). Only the phone's first run can.
+- Limit: shaders come from `shader_for(code, control)` when the game sets a program; a hash with no loaded ShaderInfo cannot be built (the control block is needed).
+- To ship: copy `private/castlevania-full/pipelines.manifest` next to `spirv/` in the phone's data folder. It grows by itself on every run (append, deduplicated).
+
+## 9. What is left (not done)
 - `nx::call` table misses (~3.8%): a small direct-mapped cache.
 - `main_016B62E8`: a skinning kernel, 6.7% of the phone's render thread.
 - Replay-thread items #7-#10 of `mobile-performance-1510.md`, including `ANativeWindow_setFrameRate` for 120 Hz.
-- **Not verified:** 60+ / 120 fps on the Galaxy S23. No phone was attached (`adb devices` empty). The real-phone median before this work was 62 fps (heavy scenes 51.6); the gains measured on the PC are a few percent each.
+- **Not verified:** 60+ / 120 fps on the Galaxy S23, and the first-run hitch gain (no phone attached). Integrated GPU on the PC: 40 fps gameplay (GPU bound), base 38.

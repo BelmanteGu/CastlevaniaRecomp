@@ -467,7 +467,7 @@ VkPipeline graphics_pipeline(const PipelineKey& key, const ProgramLayout& layout
     note_pipeline_created(plat::monotonic_ns() - t0);
     if (made != VK_SUCCESS)
         log("nvn/vk: pipeline for %s + %s failed", key.vs ? key.vs->hash.c_str() : "-", key.fs ? key.fs->hash.c_str() : "-");
-    else if (g_trace)
+    else if (pipeline_manifest_note(key), g_trace)
         log("nvn/vk: pipeline %zu: %s + %s", cache.size() + 1, key.vs ? key.vs->hash.c_str() : "-", key.fs ? key.fs->hash.c_str() : "-");
     return (last = &*cache.emplace(k, p).first)->second;
 }

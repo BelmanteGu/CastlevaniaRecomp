@@ -624,6 +624,7 @@ void gpu_present(uint64_t texture, const int32_t* crop) {
     PresentTimer timer;
     drain_objects();  // under the GPU lock, as in gpu_submit
     if (!init()) return;
+    pipeline_warm_step();  // manifest pipelines whose shaders are loaded (nvn_pipeline_warm.cpp)
     if (!async_gpu() || pipelined()) free_retired_images(async_gpu() ? frame_completed() : UINT64_MAX);
     if (plat::headless()) return present_headless(texture);
     if (plat::window_minimized()) return;

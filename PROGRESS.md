@@ -144,3 +144,4 @@ Living log, newest first. Dates are 2026. The original port (05/10-08/10, code l
 3. Finish the demo's landing-pad build and play it past the cutscene; then gameplay in both.
 
 - 2026-10-19: arena de blobs + reserva adaptativa em `nvn_cmd.cpp`/`nvn.h`, libc HLE (`libc_hle.cpp`). PC (NVIDIA, teto 144): gameplay 143,8 fps, 0 divergencias do memo. APK `Castlevania-v3-120fps-memo-libc-arena.apk`. NAO verificado no S23 (sem aparelho). Ver `docs/castlevania/studies/render-thread-1910.md`.
+- 2026-10-19: pipelines pre-criados (`nvn_pipeline_warm.cpp`, manifesto `pipelines.manifest`): 179/203 criados antes do draw na integrada, fps igual. Ganho de engasgo so verificavel no celular. Integrada: gameplay 40 fps (base 38), presa pela GPU.

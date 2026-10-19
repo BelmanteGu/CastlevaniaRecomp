@@ -159,6 +159,7 @@ set(NX_RUNTIME_SOURCES
     runtime/src/nvn/nvn_pipeline.cpp
     runtime/src/nvn/nvn_dummy.cpp
     runtime/src/nvn/nvn_pipeline_cache.cpp
+    runtime/src/nvn/nvn_pipeline_warm.cpp
     runtime/src/nvn/nvn_upload.cpp
     runtime/src/nvn/nvn_astc.cpp
     runtime/src/nvn/nvn_spirv_patch.cpp
@@ -166,6 +167,7 @@ set(NX_RUNTIME_SOURCES
     runtime/src/nvn/nvn_present.cpp
     runtime/src/nvn/nvn_aa.cpp
     runtime/src/nvn/nvn_pipeline_cache.cpp
+    runtime/src/nvn/nvn_pipeline_warm.cpp
     runtime/src/nvn/nvn_bc.cpp
     runtime/src/nvn/nvn_draw.cpp
     runtime/src/nvn/nvn_sets.cpp
