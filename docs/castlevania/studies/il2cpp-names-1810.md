@@ -66,6 +66,39 @@ worker threads spin, process CPU time is not a clean measure of work: `tools/cpu
 fps, `NX_TARGET_FPS=120`) or a work counter to judge an optimization; (c) relinking a 437 MB executable shifts code layout and can
 move the result a few percent by itself.
 
+## The `x86-64-v3` rebuild (Linux PC): worth it on the PC, not for the APK
+`cmake -S . -B private/castlevania-full/build-v3 -G Ninja -DCMAKE_BUILD_TYPE=Release -DNX_GAME=castlevania-full
+-DNX_GEN_DIR=private/castlevania-full/gen -DNX_HOST_ARCH=x86-64-v3 ...` (same cache values as `build/`), then
+`ninja -C build-v3 castlevania-full`: 1,935 steps, ~1 h 47 min of CPU, ~35 min wall with `-j6`. Run it as a user service
+(`systemd-run --user ...`): a plain background job died with the session at step 907 and ninja resumed from there.
+- Effect: the executable no longer imports `fma, fmaf, floorf, ceilf, truncf, roundf, nearbyintf` from libm (the baseline imported
+  all seven); the calls are inline `vfmadd`/`roundss`.
+- A/B (`tools/cpu_ab.py`, interleaved, same scene, 70-110 s window), CPU-bound regime = NVIDIA, `NX_TARGET_FPS=120`, `NX_PIPELINED=2`:
+  baseline **95.2 and 105.3 fps**, x86-64-v3 **119.7 and 119.7 fps** (both at the 120 cap, so the gain is **at least +19%**).
+  Integrated GPU (GPU-bound): fps unchanged (47.5 vs 46.3), CPU 1.52 -> 1.39 cores (-8.5%, one run each).
+- Health (no crash, abort, hang, watchdog, missing `.spv` in either run).
+- `NX_TARGET_FPS=300` makes the game sit idle at the first screen (the scripted input is counted in frames and fires before
+  the UI is ready): do not use it for A/B; 120 works.
+- **Not for the APK**: the effect is replacing libm calls by x86 FMA/rounding instructions; arm64 already has them natively
+  (the Android build uses `-march=armv8.2-a+crypto`). The phone needs its own profile.
+
+## The bottleneck (integrated GPU, the weak-GPU proxy for phones; scene = boat + dialogue)
+Per frame (median of the last 40 blocks of 60 frames, `nx-ab` logs): 19.3 ms (51.7 fps) = replay 5.0 ms + **wait for the GPU
+12.1 ms (63%)** + 0.7 ms other; main thread on a CPU 52%, replay+present 32%, upload 10 MB/frame. With the v3 build: 14.1 ms of
+GPU wait (69%). The CPU is not the limit here: the GPU is.
+- `NX_GPU_PROFILE=3` (real load, no extra waits): **GPU busy 19.5-19.8 ms/frame, span = busy**: the GPU is 100% busy.
+- `NX_GPU_PROFILE=1` (per pass; it waits each submit, so the absolute numbers are a bit off, the proportions are what counts):
+  total 19.6-21.0 ms/frame, of which **one pass takes 14.2-15.9 ms (73-76%)**: `1344x756 L0 fs d92f0b4907b663ba`, one pass per
+  frame (the scene target, 70% of the 1920x1080 output). The final 1920x1080 composition is 1.7 ms; every other pass is under 1 ms.
+- The fragment shader hash has no matching `.spv` under `private/castlevania-full/spirv`, so the shader is not identified yet.
+- **None of the 5,402 translated shaders carries `RelaxedPrecision` or the `Float16` capability**: whatever the original
+  Switch shaders did in `half` was widened to 32 bit. On GPUs with fast FP16 (Adreno) that may be lost performance. Hypothesis to
+  measure, not a result (OPEN item 6 already notes `shaderFloat16` is not enabled).
+- Candidate levers, in order of how directly the data points to them: (1) that single scene pass: identify its heavy draws
+  (take a frame snapshot of the same scene and rank draws by fragment shader and covered pixels); (2) the internal scene scale
+  (cost of a fragment-bound pass scales with pixels: 0.7 of the output today); (3) FP16 in the translated shaders;
+  (4) on the phone, repeat both `NX_GPU_PROFILE` runs on the S23 first: the Adreno 740 may not be GPU-bound on this scene.
+
 ## Tooling
 - `tools/il2cpp_names.py`: `build`, `lifted` (code per assembly/class, biggest functions), `lookup <main_xxxxxxxx>`.
 - `tools/android_profile_report.py --names names.tsv --lib <unstripped .so>`: each hot function gets its C# name and the

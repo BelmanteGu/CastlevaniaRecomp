@@ -24,6 +24,8 @@ Living log, newest first. Dates are 2026. The original port (05/10-08/10, code l
   401,965 lifted functions get a C# name (every managed method); mscorlib is 29% of the lifted lines, the game itself 7.5%. `tools/il2cpp_names.py` builds the map;
   `android_profile_report.py --names` shows hot functions and aggregates by assembly/class. First PC profile captured: 70% of samples in native engine code, 5.2% in C#, libm `fmaf` 6.7%; an `floorf` override was
   tried and removed (no gain, wrong attribution; kept in the study as a wrong turn).
+  x86-64-v3 rebuild of the generated code: 95-105 -> 119.7 fps (at the cap) on NVIDIA, PC only. Bottleneck on the integrated GPU:
+  one 1344x756 scene pass = 73-76% of the GPU time; no translated shader keeps FP16.
   Study: [docs/castlevania/studies/il2cpp-names-1810.md](docs/castlevania/studies/il2cpp-names-1810.md).
 
 ## 16/10 (night): the S23 crash at a stage change
