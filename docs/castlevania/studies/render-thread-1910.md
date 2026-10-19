@@ -48,11 +48,18 @@ fps falls from 120 (menus) to **37-38** in the sewer scene, GPU busy 24.6-25.5 m
 (25.5 -> 24.9 ms; `tools/spirv_variant.py`). None of the 5,402 shaders keeps `RelaxedPrecision` or `Float16`. The phone's GPU is not the limit.
 
 ## 6. Verify on the phone
-Install `Castlevania-v2-desbloqueado.apk`, play the heavy scene, then `touch <data root>/profile` (30 s), `adb pull profile.txt` and
+Install `Castlevania-v3-120fps-memo-libc-arena.apk`, play the heavy scene, then `touch <data root>/profile` (30 s), `adb pull profile.txt` and
 `python tools/android_profile_report.py profile.txt --lib <unstripped libcastlevania-full.so> --names private/castlevania-full/il2cpp-names/names.tsv`.
 Compare `real_proc`, `syscall`, `malloc` against section 1 and the fps/thread lines of `nx.log` against `nx-1815.log`.
 
-## 7. What is left (not done)
-- `record()`: one heap blob per bind (`blobs` is a vector of vectors) and a mutex per call.
+## 7. Done after the first pass
+- libc HLE (`games/castlevania-full/libc_hle.cpp`, `NX_HLE_LIBC=0` disables): memcpy/memmove/memset/memcmp run on the host; sdk share of the profile 7.9% -> 1.6%, ~+2% fps (pinned A/B: 123.1 -> 125.3 fps).
+- `record()`: blobs live in one arena (`BlobList` in `nvn.h`, `blobs.add` in `nvn_cmd.cpp`); each command buffer remembers the size of its last recording (`hint_*` in `CommandBuffer`) and reserves it in `CommandBufferBeginRecording`, so the vectors stop growing by doubling.
+- Result on the PC (NVIDIA, cap 144, gameplay route, `NX_STATE_MEMO_CHECK=1`, 0 mismatches): median 143.8 fps, main thread 86.5% (was 88-93%). The cap is now the limit here, so this machine can no longer rank further changes.
+- Refuted: affinity changes, inlining tiny functions, a `floorf` override (wrong symbol attribution), `spirv-opt` (GPU ~2%).
+
+## 8. What is left (not done)
+- `nx::call` table misses (~3.8%): a small direct-mapped cache.
 - `main_016B62E8`: a skinning kernel, 6.7% of the phone's render thread.
-- 120 fps is not reachable by this alone: the heavy scene needs ~17.8 ms of that thread at 51 fps.
+- Replay-thread items #7-#10 of `mobile-performance-1510.md`, including `ANativeWindow_setFrameRate` for 120 Hz.
+- **Not verified:** 60+ / 120 fps on the Galaxy S23. No phone was attached (`adb devices` empty). The real-phone median before this work was 62 fps (heavy scenes 51.6); the gains measured on the PC are a few percent each.

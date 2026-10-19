@@ -142,3 +142,5 @@ Living log, newest first. Dates are 2026. The original port (05/10-08/10, code l
 2. Run what is still only written: `NX_VIDEO=1` (story clips with sound), widescreen, `NX_TARGET_FPS`, the iGPU
    performance protocol, `NX_HOST_ARCH=x86-64-v3` rebuild.
 3. Finish the demo's landing-pad build and play it past the cutscene; then gameplay in both.
+
+- 2026-10-19: arena de blobs + reserva adaptativa em `nvn_cmd.cpp`/`nvn.h`, libc HLE (`libc_hle.cpp`). PC (NVIDIA, teto 144): gameplay 143,8 fps, 0 divergencias do memo. APK `Castlevania-v3-120fps-memo-libc-arena.apk`. NAO verificado no S23 (sem aparelho). Ver `docs/castlevania/studies/render-thread-1910.md`.

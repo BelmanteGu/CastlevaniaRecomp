@@ -129,3 +129,4 @@ Files: `snap.txt` (every draw, clear and copy in order: programs, targets, state
 | `NX_STATE_MEMO_CHECK=1` | decode again on every memo hit and log `STATE MEMO MISMATCH` if the results differ (any value, even 0, turns it on) |
 | `NX_STATE_TIME=1` | log `nvn state binds: X ms/frame in N calls/frame` every 60 presents |
 | `NX_GPU_PROFILE=4` | like `=1` plus a timestamp at every change of fragment shader inside a pass (`draw WxH fs <hash>`): splits the scene pass by shader |
+| `NX_HLE_LIBC=0` | run memcpy/memmove/memset/memcmp as recompiled guest code instead of the host HLE (default: host) |
