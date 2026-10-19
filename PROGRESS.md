@@ -145,3 +145,4 @@ Living log, newest first. Dates are 2026. The original port (05/10-08/10, code l
 
 - 2026-10-19: arena de blobs + reserva adaptativa em `nvn_cmd.cpp`/`nvn.h`, libc HLE (`libc_hle.cpp`). PC (NVIDIA, teto 144): gameplay 143,8 fps, 0 divergencias do memo. APK `Castlevania-v3-120fps-memo-libc-arena.apk`. NAO verificado no S23 (sem aparelho). Ver `docs/castlevania/studies/render-thread-1910.md`.
 - 2026-10-19: pipelines pre-criados (`nvn_pipeline_warm.cpp`, manifesto `pipelines.manifest`): 179/203 criados antes do draw na integrada, fps igual. Ganho de engasgo so verificavel no celular. Integrada: gameplay 40 fps (base 38), presa pela GPU.
+- 2026-10-19: Vulkan minimo 1.1 (era 1.3): apiVersion pelo loader, sem dynamic rendering usa render pass objects, shaderDrawParameters habilitado, NX_VULKAN_API. Testado forcando 1.1 na integrada (imagem correta); falta aparelho 1.1 real.

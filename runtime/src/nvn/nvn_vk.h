@@ -206,6 +206,7 @@ void clears_log();
 bool pass_open();  // a render pass is being recorded
 // Render pass and framebuffer objects instead of dynamic rendering (nvn_renderpass.cpp, NX_RENDER_PASS_OBJECTS).
 bool render_pass_objects();
+bool dynamic_rendering_available();  // nvn_vk.cpp: Vulkan 1.3 on instance and device with dynamicRendering
 VkFormat unused_slot_format();  // a pipeline's format for a colour slot with no image
 VkRenderPass compatible_render_pass(uint32_t count, const VkFormat* colors, VkFormat depth);
 void begin_render_pass(VkCommandBuffer cb, uint32_t count, const VkFormat* formats,

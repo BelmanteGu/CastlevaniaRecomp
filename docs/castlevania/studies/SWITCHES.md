@@ -131,3 +131,4 @@ Files: `snap.txt` (every draw, clear and copy in order: programs, targets, state
 | `NX_GPU_PROFILE=4` | like `=1` plus a timestamp at every change of fragment shader inside a pass (`draw WxH fs <hash>`): splits the scene pass by shader |
 | `NX_HLE_LIBC=0` | run memcpy/memmove/memset/memcmp as recompiled guest code instead of the host HLE (default: host) |
 | `NX_PIPELINE_WARM_MS=<ms>` | per-present budget for building pipelines from `pipelines.manifest` ahead of their draws (default 3; 0 = off) |
+| `NX_VULKAN_API=1.1\|1.2\|1.3` | cap the Vulkan version asked for (default: the loader's, up to 1.3); below 1.3 the game uses render pass objects instead of dynamic rendering |

@@ -101,13 +101,16 @@ VkRenderPass pass_for(uint32_t count, const VkFormat* colors, VkFormat depth, co
 }  // namespace
 
 bool render_pass_objects() {
-    static const bool on = [] {
+    // On by NX_RENDER_PASS_OBJECTS=1, and always where there is no dynamic rendering (Vulkan 1.1 / 1.2 devices).
+    static int state = -1;  // decided at the first call after the device exists
+    if (state < 0) {
+        if (!vk_device()) return false;
         const char* e = std::getenv("NX_RENDER_PASS_OBJECTS");
-        bool v = e && e[0] == '1';
-        if (v) log("nvn/vk: render pass and framebuffer objects instead of dynamic rendering (NX_RENDER_PASS_OBJECTS)");
-        return v;
-    }();
-    return on;
+        bool asked = e && e[0] == '1';
+        state = asked || !dynamic_rendering_available();
+        if (state) log("nvn/vk: render pass and framebuffer objects instead of dynamic rendering (%s)", asked ? "NX_RENDER_PASS_OBJECTS" : "the device has no dynamic rendering");
+    }
+    return state != 0;
 }
 
 VkFormat unused_slot_format() { return render_pass_objects() ? VK_FORMAT_UNDEFINED : VK_FORMAT_R8G8B8A8_UNORM; }

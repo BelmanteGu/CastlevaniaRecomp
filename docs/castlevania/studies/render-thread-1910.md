@@ -71,7 +71,24 @@ in 173 ms, worst window 5 ms; first run: 561 pipelines in 1.4 s, worst window 92
 - Limit: shaders come from `shader_for(code, control)` when the game sets a program; a hash with no loaded ShaderInfo cannot be built (the control block is needed).
 - To ship: copy `private/castlevania-full/pipelines.manifest` next to `spirv/` in the phone's data folder. It grows by itself on every run (append, deduplicated).
 
-## 9. What is left (not done)
+## 9. Vulkan 1.1 as the floor (was 1.3)
+What needed 1.3 in the NVN layer: `apiVersion` 1.3, the `VkPhysicalDeviceVulkan13Features` chain, and dynamic rendering
+(`vkCmdBeginRendering`/`vkCmdEndRendering`, `VkPipelineRenderingCreateInfo`). Every other `vkCmd*` the layer calls is Vulkan 1.0, the
+dynamic states are 1.0 (viewport, scissor, blend constants, stencil, depth bias), the 5,402 translated shaders are SPIR-V 1.3 (the 1.1 maximum)
+and declare only 1.1-level capabilities (Shader, GroupNonUniform Vote/Ballot/Shuffle, ImageBuffer, SampledBuffer, ImageQuery,
+ImageGatherExtended, DrawParameters in 2,492, FragmentShaderInterlockEXT in 2,909).
+- `nvn_vk.cpp` `init()`: asks for the loader's version up to 1.3 (below 1.1: refuses with a log line); chains the 1.3 features only when
+  `min(app, device) >= 1.3`; `dynamic_rendering_available()` = that and `f13.dynamicRendering`. Chains `VkPhysicalDeviceShaderDrawParametersFeatures`
+  (1.1 core) so the DrawParameters capability is backed by an enabled feature, which it was not before.
+- `nvn_renderpass.cpp` `render_pass_objects()`: now also true whenever there is no dynamic rendering. Render passes, framebuffers, the pipelines
+  (`graphics_pipeline`, masked clear) and the post passes already had this path (`NX_RENDER_PASS_OBJECTS=1`).
+- `NX_VULKAN_API=1.1|1.2|1.3` caps the version asked, to run a newer device as a lower one.
+- Test (integrated Intel, Vulkan 1.4 driver, `NX_VULKAN_API=1.1`): log `API 1.1 asked, device 1.4: render pass objects`, no rejected shader or
+  failed pipeline, the sewer scene renders correctly, median 62.2 fps (gameplay 45.4). Not tested on a real 1.1 driver (needs one).
+- Still open: the FragmentShaderInterlockEXT shaders use an extension and a feature the runtime never enables; a driver that is strict about it
+  could refuse them (works on the Adreno 740 and the PC drivers tried).
+
+## 10. What is left (not done)
 - `nx::call` table misses (~3.8%): a small direct-mapped cache.
 - `main_016B62E8`: a skinning kernel, 6.7% of the phone's render thread.
 - Replay-thread items #7-#10 of `mobile-performance-1510.md`, including `ANativeWindow_setFrameRate` for 120 Hz.

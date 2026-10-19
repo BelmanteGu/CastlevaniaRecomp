@@ -95,6 +95,13 @@ bool has_extension(const std::vector<VkExtensionProperties>& list, const char* n
 
 void* g_gipa = nullptr;  // vkGetInstanceProcAddr, for surfaces made later (make_surface)
 bool make_surface();
+bool g_dynamic_rendering = false;  // 1.3 core on both sides, and the feature on
+
+}  // namespace
+
+bool dynamic_rendering_available() { return g_dynamic_rendering; }
+
+namespace {
 
 bool init() {
     if (g_ready || g_failed) return g_ready;
@@ -119,9 +126,20 @@ bool init() {
         exts.push_back("VK_KHR_portability_enumeration");
         ici.flags |= 0x00000001;  // VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR
     }
+    // Vulkan 1.1 is the floor. The version asked for is the loader's, up to 1.3 (dynamic rendering, used when it exists);
+    // NX_VULKAN_API=1.1|1.2|1.3 caps it, to run a newer device as a lower one (render pass objects then, nvn_renderpass.cpp).
+    uint32_t loader_api = VK_API_VERSION_1_0;
+    if (auto ev = reinterpret_cast<VkResult(VKAPI_PTR*)(uint32_t*)>(gipa(nullptr, "vkEnumerateInstanceVersion"))) ev(&loader_api);
+    uint32_t minor = VK_API_VERSION_MAJOR(loader_api) > 1 ? 3 : std::min(VK_API_VERSION_MINOR(loader_api), 3u);
+    if (const char* e = std::getenv("NX_VULKAN_API"); e && e[0] == '1' && e[1] == '.' && e[2] >= '1' && e[2] <= '3')
+        minor = std::min(minor, uint32_t(e[2] - '0'));
+    if (minor < 1) {
+        log("nvn/vk: the Vulkan loader offers 1.0; 1.1 is the minimum");
+        return false;
+    }
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.pApplicationName = nx::game::kInfo.title;
-    app.apiVersion = VK_API_VERSION_1_3;
+    app.apiVersion = minor == 3 ? VK_API_VERSION_1_3 : minor == 2 ? VK_API_VERSION_1_2 : VK_API_VERSION_1_1;
     ici.pApplicationInfo = &app;
     ici.enabledExtensionCount = uint32_t(exts.size());
     ici.ppEnabledExtensionNames = exts.data();
@@ -181,8 +199,14 @@ bool init() {
         void* pNext = nullptr;
         VkBool32 fields[15] = {};
     } fport;
-    features.pNext = &f13;
-    void** tail = &f13.pNext;
+    // The 1.3 features exist on a 1.3 device under a 1.3 instance; below that the struct is not part of the chain.
+    const uint32_t usable_api = std::min(app.apiVersion, props.apiVersion);
+    const bool chain13 = usable_api >= VK_API_VERSION_1_3;
+    // DrawParameters (gl_BaseInstance and friends): 2,492 of the 5,402 shaders declare the capability. 1.1 core.
+    VkPhysicalDeviceShaderDrawParametersFeatures fdp{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DRAW_PARAMETERS_FEATURES};
+    void** tail = &features.pNext;
+    if (chain13) *tail = &f13, tail = &f13.pNext;
+    *tail = &fdp, tail = &fdp.pNext;
     if (has_extension(dext, "VK_EXT_index_type_uint8")) {
         dexts.push_back("VK_EXT_index_type_uint8");
         *tail = &fu8, tail = &fu8.pNext;
@@ -197,6 +221,10 @@ bool init() {
     }
     p_vkGetPhysicalDeviceFeatures2(g_physical, &features);
     g_depth_clip_control = fclip.depthClipControl;
+    g_dynamic_rendering = chain13 && f13.dynamicRendering;
+    log("nvn/vk: API %u.%u asked, device %u.%u: %s, shaderDrawParameters %u", VK_API_VERSION_MAJOR(app.apiVersion),
+        VK_API_VERSION_MINOR(app.apiVersion), VK_API_VERSION_MAJOR(props.apiVersion), VK_API_VERSION_MINOR(props.apiVersion),
+        g_dynamic_rendering ? "dynamic rendering" : "render pass objects (no dynamic rendering)", fdp.shaderDrawParameters);
     g_features = features.features;
     // NX_ASTC_DECODE=1|linear|srgb: the CPU decoder even where the GPU has ASTC (to compare the two on one GPU).
     set_astc_native(g_features.textureCompressionASTC_LDR);
