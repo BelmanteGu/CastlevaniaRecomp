@@ -20,6 +20,7 @@
 #include "nvn_shaders.h"
 #include "nvn_vk.h"
 #include "platform.h"
+#include "phase.h"
 
 namespace nx::nvn {
 
@@ -120,6 +121,7 @@ void pipeline_warm_step() {
     if (!budget_ns) return;
     load();
     if (g_pending.empty()) return;
+    ReplayPhase phase_scope("pipeline warm-up");
     const uint64_t t0 = plat::monotonic_ns();
     size_t scanned = 0;
     while (!g_pending.empty() && scanned < 512 && plat::monotonic_ns() - t0 < budget_ns) {

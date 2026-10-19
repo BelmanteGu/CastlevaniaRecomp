@@ -77,6 +77,12 @@ struct PipelineKey {
     uint32_t alpha_to_coverage = 0;  // BindMultisampleState (G7)
 };
 VkPipeline graphics_pipeline(const PipelineKey& key, const ProgramLayout& layout);
+// nvn_pipeline_graphics.cpp: compile on worker threads (null while a pipeline is not ready; NX_ASYNC_PIPELINES=0 off).
+bool async_pipelines();
+// nvn_pipeline.cpp: this file's helpers for graphics_pipeline.
+VkShaderStageFlags pipeline_stage_bit(ShaderStage s);
+VkShaderModule pipeline_module_of(const ShaderInfo* s, const uint8_t* kinds, uint32_t unwritten);
+bool pipeline_ufloat_raw();
 // nvn_pipeline_warm.cpp: a pipeline just made is remembered in <data root>/pipelines.manifest for the next runs.
 void pipeline_manifest_note(const PipelineKey& key);
 bool depth_zero_to_one();  // the game asked for NVN depth mode 1 and it is honoured (nvn_pipeline.cpp)

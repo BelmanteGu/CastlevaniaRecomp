@@ -6,6 +6,10 @@
 #include <cstdio>
 #include <string>
 
+#if defined(__ANDROID__)
+struct AAssetManager;  // <android/asset_manager.h>
+#endif
+
 namespace nx::plat {
 
 // ---- memory: fixed-address reservations (guest pointers are host pointers) ----
@@ -114,5 +118,11 @@ void* vulkan_get_instance_proc_addr();
 const char* vulkan_surface_extension();
 // Creates the platform surface for `native_window` (VkInstance, VkSurfaceKHR*), returns a VkResult.
 int vulkan_create_surface(void* instance, void* native_window, uint64_t* surface, void* gipa);
+
+#if defined(__ANDROID__)
+// platform_android_assets.cpp: what the APK carries (assets/variant.txt defaults, files copied to the data folder).
+void apply_apk_variant(AAssetManager* assets);
+void copy_apk_asset_if_missing(AAssetManager* assets, const char* name, const std::string& dst);
+#endif
 
 }  // namespace nx::plat

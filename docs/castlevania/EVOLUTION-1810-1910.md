@@ -105,7 +105,14 @@ The price is image quality: the scene is drawn at 512x288 and scaled up, the int
   most of this work's value was in the refutations written next to the numbers.
 * The strict validator and `spirv-val` found real defects in minutes that device runs had not shown in days.
 
-## 9. Open
+## 9. The phones (19/10)
+
+* **Galaxy S23**: renders correctly (the green scene is the A56's); late gameplay 68.5 fps median with the cap out. Its stalls are scene
+  loads on the main thread, not shaders (`compat-igpu-1910.md` section 6); async pipelines took the in-frame compile from 1,011 ms to 143 ms.
+* **Redmi (Snapdragon 680)**: would not open; SIGILL from LSE atomics in a build for ARMv8.2; rebuilt for ARMv8.0 (section 7 of the study).
+* **Galaxy A56**: still green; off `adb`.
+
+## 10. Open
 
 * The A56's green scene (needs the phone back on `adb`; the ladder script is waiting).
 * The HUD's character portrait is a plain white rectangle (reproduced on the PC): a uGUI `Image` with no sprite, tied to the
@@ -115,7 +122,7 @@ The price is image quality: the scene is drawn at 512x288 and scaled up, the int
 * The `nx::call` table-miss cost (about 3.8%), the skinning kernel (6.7% of the phone's render thread), and the replay-thread items
   of `mobile-performance-1510.md` (including `ANativeWindow_setFrameRate` for 120 Hz).
 
-## 10. Where things are
+## 11. Where things are
 
 | Topic | File |
 |---|---|

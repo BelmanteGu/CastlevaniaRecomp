@@ -90,6 +90,11 @@ for step in $steps; do
             desbloqueado) printf '%s\n' "NX_PIPELINED=2" "NX_AFFINITY=3" "NX_VIDEO=1" "NX_TARGET_FPS=120" > "$stage/assets/variant.txt" ;;
             *) echo "unknown VARIANT $variant" >&2; exit 2 ;;
         esac
+        # The merged pipeline manifest (tools/merge_manifests.py): private/$game/pipelines.apk.manifest if present, else the
+        # game's own pipelines.manifest. The runtime copies it to the data folder on a first run (platform_android.cpp).
+        for m in "$root/private/$game/pipelines.apk.manifest" "$root/private/$game/pipelines.manifest"; do
+            if [ -f "$m" ]; then cp "$m" "$stage/assets/pipelines.manifest"; echo "pipelines.manifest: $(du -h "$m" | cut -f1) from $(basename "$m")"; break; fi
+        done
         spirv="$root/private/$game/spirv"
         if [ -f "$spirv/results.tsv" ]; then
             python3 -I - "$spirv" "$stage/assets/spirv.zip" "$stage/assets/spirv.id" <<'EOF'

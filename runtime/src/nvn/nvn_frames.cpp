@@ -41,6 +41,7 @@
 
 #include "nvn_vk.h"
 #include "platform.h"
+#include "phase.h"
 
 namespace nx::nvn {
 
@@ -136,6 +137,7 @@ uint64_t g_reuse_clock = 0, g_reused = 0;
 
 void wait_fences(const VkFence* fences, uint32_t n) {
     if (!n) return;
+    ReplayPhase phase_scope("fence wait (the GPU)");
     uint64_t t0 = plat::monotonic_ns();
     VkResult r = p_vkWaitForFences(vk_device(), n, fences, VK_TRUE, kFenceTimeout);
     if (r == VK_TIMEOUT) gpu_hung("a submit did not finish in 2 s");

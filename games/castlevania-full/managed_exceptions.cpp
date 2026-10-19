@@ -100,6 +100,21 @@ void cxa_throw(CPU& c) {
             log("throw #%llu: %s \"%s\" from %s (guest unwinder)", (unsigned long long)k,
                 managed ? class_name(exc).c_str() : describe(c.x[1]).c_str(), managed ? message(exc).c_str() : "",
                 describe(c.x[30]).c_str());
+            // NX_THROW_TRACE=<n>: the guest frames (the frame pointer chain: [fp] = caller's fp, [fp + 8] = return address)
+            // of the first n throws; map the offsets to managed names with tools/il2cpp_names.py / tools/resolve_main.py.
+            static const uint64_t trace_n = [] {
+                const char* e = std::getenv("NX_THROW_TRACE");
+                return e ? uint64_t(std::atoi(e)) : 0ull;
+            }();
+            if (k <= trace_n) {
+                uint64_t fp = c.x[29];
+                for (int i = 0; i < 16 && fp > 0x100000000ull && fp < 0x7000000000ull && !(fp & 7); i++) {
+                    log("  frame %d: %s", i, describe(ld<uint64_t>(fp + 8)).c_str());
+                    uint64_t next = ld<uint64_t>(fp);
+                    if (next <= fp) break;
+                    fp = next;
+                }
+            }
         }
         static const uint64_t real = find_symbol("__cxa_throw");
         call(c, real);

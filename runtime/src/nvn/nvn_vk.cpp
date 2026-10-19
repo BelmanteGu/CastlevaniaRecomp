@@ -21,6 +21,7 @@
 
 #include "nvn_vk.h"
 #include "platform.h"
+#include "phase.h"
 
 #include <nx/game.h>
 
@@ -591,6 +592,7 @@ const DeferredValues* current_deferred() { return g_deferred.get(); }
 void gpu_submit(const std::vector<std::shared_ptr<CmdList>>& lists, std::shared_ptr<const DeferredValues> deferred) {
     g_deferred = std::move(deferred);
     std::lock_guard lk(g_gpu);
+    ReplayPhase phase_scope("submit: replay + encode");
     uint64_t t_in = plat::monotonic_ns();
     const FrameTimes f_in = frame_times();
     uint64_t lists_epoch = 0;
@@ -673,6 +675,7 @@ void present_headless(uint64_t texture) {
 void gpu_present(uint64_t texture, const int32_t* crop) {
     plat::perf_hint_thread();  // the thread that presents takes part in the frame (perf_hint.cpp)
     std::lock_guard lk(g_gpu);
+    ReplayPhase phase_scope("present");
     PresentTimer timer;
     drain_objects();  // under the GPU lock, as in gpu_submit
     if (!init()) return;

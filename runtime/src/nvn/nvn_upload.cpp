@@ -10,6 +10,7 @@
 #include "nvn_pipeline.h"
 #include "nvn_tiling.h"
 #include "platform.h"
+#include "phase.h"
 
 namespace nx::nvn {
 
@@ -125,6 +126,7 @@ void clear_image(VkCommandBuffer cb, GpuImage& img, bool magenta) {
 
 void upload_texture(VkCommandBuffer cb, const Texture& t, GpuImage& img) {
     img.uploaded = true;
+    ReplayPhase phase_scope("texture upload (staging + copy commands)");
     if (gpu_profile_on()) gpu_profile_mark(cb, "texture uploads");
     if (!t.memory || !t.storage_size) return;
     if (std::getenv("NX_TRACE_UPLOADS") && t.storage_size >= (1u << 20)) {

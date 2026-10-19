@@ -78,7 +78,42 @@ Intel, Samsung Xclipse, ARM Mali and Adreno 6xx (the runtime exports `NX_GPU_VEN
 chosen), `low` for PowerVR, nothing for NVIDIA, AMD, Adreno 7xx and Apple. Measured effect on the integrated GPU: none on fps (the
 asset's shadows are tiny), which is why it is a compatibility tier and not a speed one. `NX_URP_PROBE=1` logs the asset's fields.
 
-## 6. Still open
+## 6. Stalls on the phone: they are not shaders (S23, 19/10)
+
+The S23 log of a 134 s route (v6, frame-rate cap taken out) has 27 stalls of 100 ms or more, 15.3 s in all: 21 of them (11.7 s)
+before gameplay (intro, menus, cinematic) and 6 (3.6 s) one level-load event (frames 4322-4326); in the ~5,000 frames of gameplay
+after it, one stall of 116 ms and 70.7 fps on average (median 68.5, p10 66.0, minimum 55.2 over the late blocks).
+
+What was in the stalls (the stall report now says it: `nvn/vk` host phases, `runtime/src/phase.h`, `kernel_watch.cpp`):
+* the replay thread was **idle** for 12.6 s of the 14.7 s sampled; shader loading by the game (`shader_for`) was 215 ms, shader modules
+  10 ms, pipeline creation 15 ms. Precompiling every shader would not touch these stalls.
+* in each stall of 1.2-1.9 s the one guest thread with activity spread over many code places (its most frequent place is 2% of the
+  samples) is thread 50, the Unity main thread; the others are parked on condition variables or in sleep stubs
+  (`main_00D2C550` -> ... -> `main_01B46730`, a nanosecond-timeout sleep). It is the game's own CPU work in a scene load.
+* the PC has the same stalls at the same moments, shorter (up to 0.94 s). A profile of its main thread over 100 s is flat: 66% unnamed
+  engine code, 19% C#, no function above 2.3%. No single hot spot to fix.
+
+What does cost time in a frame is a pipeline the game needs and nobody built: 30-60 ms each (23 in one window: 385 ms). Two changes:
+* **Async pipelines** (`nvn_pipeline_graphics.cpp`, `NX_ASYNC_PIPELINES=0` off): the driver compile runs on 1-2 background threads;
+  until it is done `graphics_pipeline` returns null and that draw is skipped and asked again. S23: pipeline time inside frames 1,011 ms
+  -> 143 ms; 313 of 1,475,468 draws skipped. (A second S23 run could not be used: the phone was in someone's hands, the game in the
+  background.)
+* **Pipelines known from earlier plays**: `pipelines.manifest` (see `nvn_pipeline_warm.cpp`) is bundled in the APK
+  (`assets/pipelines.manifest`, copied by `platform_android_assets.cpp` on a first run). `tools/merge_manifests.py` merges the manifests
+  of the PC and of every phone without duplicates: 257 (PC) + 73 new (S23) = 330 pipelines. "All shaders precompiled" cannot be
+  literal: a pipeline is a shader pair plus a state (formats, blend, depth) that only play reveals. The manifest grows with every
+  run and every device; what it holds is built ahead, the rest is built in the background.
+
+## 7. The Redmi (Snapdragon 680, Adreno 610): SIGILL at start (19/10)
+
+`nx.log` of the Xiaomi 220333QL: `CRASH: signal 4` right after start. The CPU is ARMv8.0 (Cortex-A73 / A53: features `fp asimd aes pmull
+sha1 sha2 crc32`, no atomics). `CMakeLists.txt` built Android with `-march=armv8.2-a+crypto`, which lets the compiler emit LSE atomics;
+the library had 4,466 `cas`, 669 `ldadd`-class and 23 `swp` (counted over the code section; the first near the start of `.text`). Now
+`-march=armv8-a+crypto` (no explicit ARMv8.1+ intrinsic in the sources): every generated module (1,947 units, ~1.5 h) is rebuilt.
+Not yet checked on the phone when this was written. The same phone has a Vulkan 1.1.128 device driver: the first real test of the
+Vulkan 1.1 floor (section 4).
+
+## 8. Still open
 
 * **Green scene on the Galaxy A56 (Xclipse 540)**: not found. Refuted there: FXAA (`fxaa=0`), native ASTC (`NX_ASTC_DECODE=1`). The
   interlock declaration (3) and the semaphore reuse (3) are the suspects fixed on the PC side; they need the phone to confirm. The

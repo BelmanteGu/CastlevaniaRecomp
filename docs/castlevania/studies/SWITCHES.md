@@ -144,4 +144,6 @@ Files: `snap.txt` (every draw, clear and copy in order: programs, targets, state
 | `NX_NO_PASS_BARRIER=1`, `NX_PASS_BARRIER_NARROW=1`, `NX_UBWC_FLAGS=1`, `NX_CLEARS_TRANSFER=1` | measured on the integrated GPU: no gain (see the study) |
 | `NX_GPU_VENDOR`, `NX_GPU_NAME` | not switches: exported by the runtime when the Vulkan device is chosen (hex vendor id, device name) |
 | `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` | Vulkan validation layer (with `VK_LAYER_PATH` / `LD_LIBRARY_PATH` to its directory); it writes to stdout |
+| `NX_ASYNC_PIPELINES=0` | build graphics pipelines on the replay thread (default: background threads, a draw whose pipeline is not ready is skipped and asked again) |
+| `NX_THROW_TRACE=<n>` | log the guest frames (frame pointer chain) of the first n managed exceptions; works with the guest unwinder (the default) |
 
