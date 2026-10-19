@@ -18,6 +18,13 @@ Living log, newest first. Dates are 2026. The original port (05/10-08/10, code l
 | Frame rate | game targets 30 in gameplay; `NX_TARGET_FPS` unlock written, not run | **unlocked on the PC: ~80 fps (was 60), same game speed** (`NX_TARGET_FPS=120`) |
 | Performance | replay thread default (written after the user's session), x86-64-v3 option, mobile plan | **60 fps steady on the PC** (replay thread; was ~50) |
 
+## 18/10: managed (C#) names for the lifted functions (branch `il2cpp-names-optimization`)
+
+- Il2CppDumper on the full game's NSO + metadata (v31, not encrypted): 248,607 methods with addresses. 52.2% of the
+  39,885 lifted functions get a C# name; mscorlib is 27.6% of the lifted code. `tools/il2cpp_names.py` builds the map;
+  `android_profile_report.py --names` shows hot functions and aggregates by assembly/class. No profile captured yet.
+  Study: [docs/castlevania/studies/il2cpp-names-1810.md](docs/castlevania/studies/il2cpp-names-1810.md).
+
 ## 16/10 (night): the S23 crash at a stage change
 
 - The user's S23 closed the game after ~3 minutes, at a stage change. Tombstone: SIGSEGV on the `nvn replay` thread,
