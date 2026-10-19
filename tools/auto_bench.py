@@ -11,6 +11,8 @@ exige segurar). Formato do runtime: NX_INPUT_SCRIPT="<segundos>:<botao>:<duracao
 Saida: private/castlevania-full/bench/<tag>.json (serie de FPS por janela de 10 s, GPU busy, CPU) e
 private/castlevania-full/bench/<tag>/*.png (frames de amostra, para ver em que ponto do jogo o teste esta).
 Abre a janela do jogo. Nada aqui vai para o git alem desta ferramenta.
+Por padrao o jogo roda fixo nos nucleos P (taskset 0-7): numa CPU hibrida o escalonador as vezes poe a thread principal num
+nucleo E e o fps da mesma cena varia ate 13% entre rodadas.
 """
 import argparse
 import glob
@@ -81,6 +83,9 @@ def main():
     ap.add_argument('--fps', default='120', help='NX_TARGET_FPS (nao use 300: o jogo fica parado na primeira tela)')
     ap.add_argument('--frames-every', type=int, default=1200, help='NX_DUMP_FRAMES: um frame de amostra a cada N')
     ap.add_argument('--env', action='append', default=[], help='K=V extra')
+    ap.add_argument('--profile-at', type=float, help='segundo em que pedir o amostrador interno (profile.txt)')
+    ap.add_argument('--profile-secs', type=int, default=30)
+    ap.add_argument('--cpus', default='0-7', help='taskset -c: fixa o jogo nos nucleos de desempenho (i5-12450HX: P = 0-7, E = 8-11; vazio: sem fixar)')
     ap.add_argument('--data-root', help='NX_DATA_ROOT alternativo (variantes de shaders, ver tools/spirv_variant.py)')
     a = ap.parse_args()
     root = os.path.abspath(a.data_root) if a.data_root else DATA
@@ -99,10 +104,15 @@ def main():
     for kv in a.env:
         k, _, v = kv.partition('=')
         env[k] = v
-    p = subprocess.Popen([os.path.join(ROOT, a.binary)], cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
+    cmd = (['taskset', '-c', a.cpus] if a.cpus else []) + [os.path.join(ROOT, a.binary)]
+    p = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
                          stderr=open(os.path.join(out_dir, a.tag + '.stderr'), 'w'))
     start = time.time()
+    asked = False
     while time.time() - start < a.seconds + 5 and p.poll() is None:
+        if a.profile_at and not asked and time.time() - start >= a.profile_at:
+            open(os.path.join(root, 'profile'), 'w').write(str(a.profile_secs))  # kernel_watch.cpp polls this file
+            asked = True
         time.sleep(0.5)
     if p.poll() is None:
         p.terminate()
@@ -110,6 +120,9 @@ def main():
             p.wait(25)
         except subprocess.TimeoutExpired:
             p.kill()
+    prof = os.path.join(root, 'profile.txt')
+    if a.profile_at and os.path.exists(prof):
+        os.replace(prof, os.path.join(out_dir, a.tag + '.profile.txt'))
     rows = parse_log(log)
     # frames de amostra -> png (para olhar o jogo)
     for i, f in enumerate(sorted(glob.glob(os.path.join(frames_dir, '*.ppm')))[:12]):
