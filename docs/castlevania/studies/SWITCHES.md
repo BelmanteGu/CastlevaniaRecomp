@@ -121,3 +121,11 @@ Files: `snap.txt` (every draw, clear and copy in order: programs, targets, state
 | `NX_DISPLAY_RES=<w>x<h>` (config `display_res`) | the game's display size: the 1920x1080 size table, window textures, backbuffer RenderSurface and screen size getters answer `<w>x<h>` (other 16:9 sizes scaled by the same factors). Hor+ |
 | `NX_DISPLAY_RES=auto` | 1080 high, as wide as the screen (Android) or the window (PC: `NX_RESOLUTION`), clamped to 16:9..32:9. **Default on Android** |
 | `NX_DISPLAY_RES=off` | 16:9 as on the Switch. **Default on PC** (until verified there) |
+
+## NVN state decode memo (nvn_state.cpp; studies/render-thread-1910.md)
+| Switch | Effect |
+|---|---|
+| `NX_STATE_MEMO=0` | decode every state object through the driver's getters, as before (default: memoized by content, sizes calibrated at run time) |
+| `NX_STATE_MEMO_CHECK=1` | decode again on every memo hit and log `STATE MEMO MISMATCH` if the results differ (any value, even 0, turns it on) |
+| `NX_STATE_TIME=1` | log `nvn state binds: X ms/frame in N calls/frame` every 60 presents |
+| `NX_GPU_PROFILE=4` | like `=1` plus a timestamp at every change of fragment shader inside a pass (`draw WxH fs <hash>`): splits the scene pass by shader |

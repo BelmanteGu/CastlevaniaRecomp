@@ -18,6 +18,15 @@ Living log, newest first. Dates are 2026. The original port (05/10-08/10, code l
 | Frame rate | game targets 30 in gameplay; `NX_TARGET_FPS` unlock written, not run | **unlocked on the PC: ~80 fps (was 60), same game speed** (`NX_TARGET_FPS=120`) |
 | Performance | replay thread default (written after the user's session), x86-64-v3 option, mobile plan | **60 fps steady on the PC** (replay thread; was ~50) |
 
+## 19/10: the render thread is the phone's long pole (branch `il2cpp-names-optimization`)
+
+- Real S23 data (`private/phone`): median 62 fps, heavy half 51.6, GPU idle (0.05 ms wait), the thread that presents at 84-91% CPU.
+  simpleperf of that thread: `real_proc` 20.8% inclusive, a futex `syscall` 12.4% self (97% of those unlocks from `real_proc`), malloc/free ~4%.
+  Fix: content memo of the NVN state decode (blob sizes calibrated from the driver) + a sane `real_proc` cache. 0 mismatches; PC state binds
+  0.9 -> 0.6 ms/frame; phone effect not measured yet. APKs rebuilt (`Castlevania-v2-*.apk`).
+  Also: `x86-64-v3` (PC only), per-shader GPU profile, `tools/auto_bench.py` (D held + Space x5/s route), `tools/spirv_variant.py`.
+  Study: [docs/castlevania/studies/render-thread-1910.md](docs/castlevania/studies/render-thread-1910.md).
+
 ## 18/10: managed (C#) names for the lifted functions (branch `il2cpp-names-optimization`)
 
 - Il2CppDumper on the full game's NSO + metadata (v31, not encrypted): 248,607 methods with addresses. 61.8% of the

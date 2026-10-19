@@ -72,3 +72,11 @@ Shaders: `spirv-cross private/wonder/spirv/<hash>.spv --version 450` shows the t
 | `NX_FRAME_SIG=1` or `=<fs prefix>,...[+]` | one `fsig <present>` line per frame: frame time, draws, a hash of their shader order, the per-shader draw count changes, uniform blocks all zero or rewritten before the present; with prefixes, the first draw of those fragment shaders: its textures (image, size, format, last render serial) and fragment blocks; `+` also how each rendered texture's pool slot resolved (DEBUG-2 #92). Slow | nvn_draw_trace.cpp, nvn_sets.cpp |
 | `NX_CMD_DROPS=1` | remembers what dropped each command list (the list recorded over it, its pool, the safety net) and tells it on each `called handle ... is unknown` line; `nvn: handles: live, queued, dropped by ...` is logged every 4096 lists either way | nvn_cmd.cpp |
 | `NX_CHECK_VERTS=1` | logs draws that fetch vertices or instances past their bound vertex buffer range (vs/fs, indices, bound size; DEBUG-2 #90) | nvn_written.cpp |
+
+## NVN state decode memo (nvn_state.cpp; studies/render-thread-1910.md)
+| Switch | Effect |
+|---|---|
+| `NX_STATE_MEMO=0` | decode every state object through the driver's getters, as before (default: memoized by content, sizes calibrated at run time) |
+| `NX_STATE_MEMO_CHECK=1` | decode again on every memo hit and log `STATE MEMO MISMATCH` if the results differ (any value, even 0, turns it on) |
+| `NX_STATE_TIME=1` | log `nvn state binds: X ms/frame in N calls/frame` every 60 presents |
+| `NX_GPU_PROFILE=4` | like `=1` plus a timestamp at every change of fragment shader inside a pass (`draw WxH fs <hash>`): splits the scene pass by shader |

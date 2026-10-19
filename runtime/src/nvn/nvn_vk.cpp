@@ -600,7 +600,7 @@ void present_headless(uint64_t texture) {
     static uint64_t presents = 0;
     presents++;
     if (presents % (presents < 300 ? 60 : 300) == 0) draw_log_stats();
-    if (presents % 60 == 0) log_timing(60), gpu_profile_log(60);
+    if (presents % 60 == 0) log_timing(60), gpu_profile_log(60), state_time_log(60);
     if (presents % 300 == 0) zero_draws_log();
     if (!frame_dump_due(presents)) return;
     if (src && src->layout != VK_IMAGE_LAYOUT_UNDEFINED && begin()) {
@@ -676,7 +676,7 @@ void gpu_present(uint64_t texture, const int32_t* crop) {
     static uint64_t presents = 0;
     presents++;
     if (presents % (presents < 300 ? 60 : 300) == 0) draw_log_stats();
-    if (presents % 60 == 0) log_timing(60), gpu_profile_log(60);
+    if (presents % 60 == 0) log_timing(60), gpu_profile_log(60), state_time_log(60);
     if (presents % 300 == 0) zero_draws_log();
     frame_sig_flush(presents);
     const bool due = frame_dump_due(presents);

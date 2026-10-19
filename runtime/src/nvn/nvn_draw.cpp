@@ -67,6 +67,8 @@ VkExtent2D g_pass_extent{};
 // before them set (the vertex streams and the viewport of a whole pass): only what differs is recorded. Forgotten
 // at each submit, on another command buffer, and when something else binds a pipeline there (the masked clear's
 // fullscreen draw, nvn_mask_clear.cpp). NX_DRAW_SLOW: forgotten before every draw.
+std::string g_fine_fs;  // NX_GPU_PROFILE=4: fragment shader of the last mark inside the current pass
+
 struct Bound {
     VkCommandBuffer cb = VK_NULL_HANDLE;
     VkPipeline pipeline = VK_NULL_HANDLE;
@@ -356,6 +358,7 @@ bool draw(VkCommandBuffer cb, const Targets& t, uint32_t mode, bool indexed, con
             std::snprintf(label, sizeof label, "%ux%u L%u fs %s", img ? img->width : 0, img ? img->height : 0,
                           t.views.level[0], fs ? fs->hash.c_str() : "-");
             gpu_profile_mark(cb, label);
+            g_fine_fs.clear();
         }
         begin_rendering(cb, tt);
     }
@@ -417,6 +420,13 @@ bool draw(VkCommandBuffer cb, const Targets& t, uint32_t mode, bool indexed, con
     set_dynamic(cb, vp, sc);
 
     trace_skin(indexed, c, vs, fs);
+    if (gpu_profile_fine() && fs && g_fine_fs != fs->hash) {  // NX_GPU_PROFILE=4: split a pass by fragment shader
+        GpuImage* img = t.color_count && t.colors[0] ? image_of(t.colors[0]) : nullptr;
+        char label[128];
+        std::snprintf(label, sizeof label, "draw %ux%u fs %s", img ? img->width : 0, img ? img->height : 0, fs->hash.c_str());
+        gpu_profile_mark(cb, label);
+        g_fine_fs = fs->hash;
+    }
     if (indexed) {
         uint32_t count = uint32_t(c.i[0]);
         if (g_bound.has_index && g_bound.index.buffer == in.index.buffer && g_bound.index.offset == in.index.offset &&

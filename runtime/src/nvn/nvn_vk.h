@@ -240,7 +240,9 @@ void debug_snapshot(VkCommandBuffer cb, GpuImage& img, uint64_t draw);
 void debug_snapshots_write();  // nvn_pipeline.cpp: before an image is freed
 
 // nvn_debug.cpp: GPU time per render pass (NX_GPU_PROFILE=1).
-bool gpu_profile_on();  // NX_GPU_PROFILE=1: per-pass labels, every submit waited for (nvn_debug.cpp)
+bool gpu_profile_on();  // NX_GPU_PROFILE=1 or 4: per-pass labels, every submit waited for (nvn_debug.cpp)
+bool gpu_profile_fine();  // NX_GPU_PROFILE=4: also a label per fragment-shader change inside a pass
+void state_time_log(uint64_t frames);  // NX_STATE_TIME=1 (nvn_state.cpp)
 // NX_GPU_PROFILE=3: the GPU's busy time per frame without waits, from per-part timestamps (nvn_gpu_busy.cpp).
 // The janitor thread (nvn_janitor.cpp, NX_JANITOR): pool resets of retired slots, off the replay thread.
 bool janitor_on();
