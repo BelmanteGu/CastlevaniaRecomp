@@ -146,4 +146,6 @@ Files: `snap.txt` (every draw, clear and copy in order: programs, targets, state
 | `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` | Vulkan validation layer (with `VK_LAYER_PATH` / `LD_LIBRARY_PATH` to its directory); it writes to stdout |
 | `NX_ASYNC_PIPELINES=0` | build graphics pipelines on the replay thread (default: background threads, a draw whose pipeline is not ready is skipped and asked again) |
 | `NX_THROW_TRACE=<n>` | log the guest frames (frame pointer chain) of the first n managed exceptions; works with the guest unwinder (the default) |
+| `NX_PIPELINE_QUARANTINE=0` | no crash journal / `pipelines.bad`: a pipeline that crashed the driver's compiler is tried again (default: after a crash it is skipped for good; delete `pipelines.bad` in the data folder to retry) |
+| `NX_TEST_CRASH_PIPELINE=<n>` | test only: the process dies inside the n-th pipeline compile of the run |
 

@@ -19,9 +19,12 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #if defined(__linux__)
+#include <fcntl.h>
+#include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -59,6 +62,7 @@ struct PipeJob {
     VkFormat color_formats[8]{};
     VkPipelineCache cache = VK_NULL_HANDLE;
     JobKey k;
+    uint64_t sid = 0;  // stable_id of the key (quarantine)
     std::string vs_hash, fs_hash;
     VkPipeline result = VK_NULL_HANDLE;  // set by the worker
     VkResult made = VK_SUCCESS;
@@ -72,8 +76,102 @@ std::vector<std::shared_ptr<PipeJob>> g_done;      // built, not yet taken by th
 std::unordered_map<JobKey, std::shared_ptr<PipeJob>, ByteKeyHash> g_pending;  // replay thread only: queued or building
 bool g_started = false;
 
-void worker() {
+// ---- crash quarantine ----------------------------------------------------------------------------------------------
+// A driver's shader compiler can crash on one pipeline (the POCO F6's Adreno 735, driver 802fa01e: a null dereference in
+// libllvm-qgl.so under vkCreateGraphicsPipelines, the same stack on 7 of 7 runs, which killed the whole app each time).
+// Before each compile a slot of <data root>/pipelines.crash names the pipeline; if the process dies inside the compile
+// the slot is still set on the next run, and that pipeline goes into <data root>/pipelines.bad: it is never compiled
+// again (its draws are skipped, one object missing instead of a game that cannot start) and the shader pair is logged.
+// A file write survives the process's death without fsync. NX_PIPELINE_QUARANTINE=0 turns it off; delete pipelines.bad
+// to try those pipelines again.
+constexpr size_t kSlotBytes = 128;
+constexpr int kSlots = 4;  // the worker, the replay thread's synchronous builds, spares
+std::unordered_set<uint64_t> g_bad;  // loaded once, then only read
+int g_journal = -1;
+bool g_quarantine_loaded = false;
+
+bool quarantine_enabled() {
+    static const bool on = [] {
+        const char* e = std::getenv("NX_PIPELINE_QUARANTINE");
+        return !(e && e[0] == '0');
+    }();
+    return on;
+}
+
+// The key's identity across runs: its bytes without the two ShaderInfo pointers (the manifest does the same).
+uint64_t stable_id(const PipelineKey& key) {
+    PipelineKey c;
+    std::memcpy(&c, &key, sizeof c);
+    c.vs = nullptr, c.fs = nullptr;
+    return hash_bytes(reinterpret_cast<const unsigned char*>(&c), sizeof c);
+}
+
+void mark_bad(uint64_t id, const std::string& vs, const std::string& fs) {
+    if (!g_bad.insert(id).second) return;
+    if (FILE* f = plat::fopen_utf8(plat::data_root() + "/pipelines.bad", "ab")) {
+        std::fprintf(f, "%016llx %s %s\n", (unsigned long long)id, vs.c_str(), fs.c_str());
+        std::fclose(f);
+    }
+}
+
+void quarantine_load() {
+    if (g_quarantine_loaded) return;
+    g_quarantine_loaded = true;
+    if (!quarantine_enabled()) return;
+    const std::string dir = plat::data_root();
+    if (FILE* f = plat::fopen_utf8(dir + "/pipelines.crash", "rb")) {  // what the last run was compiling when it died
+        char buf[kSlotBytes * kSlots] = {};
+        size_t n = std::fread(buf, 1, sizeof buf, f);
+        std::fclose(f);
+        for (int k = 0; k < kSlots && size_t(k + 1) * kSlotBytes <= n; k++) {
+            const char* r = buf + k * kSlotBytes;
+            unsigned long long id = 0;
+            char vs[40] = {}, fs[40] = {};
+            if (r[0] == 'B' && std::sscanf(r, "B %llx %39s %39s", &id, vs, fs) == 3) {
+                mark_bad(id, vs, fs);
+                log("nvn/vk: the last run died compiling the pipeline vs %s + fs %s: quarantined, never compiled again", vs, fs);
+            }
+        }
+    }
+    if (FILE* f = plat::fopen_utf8(dir + "/pipelines.bad", "rb")) {
+        char line[160];
+        while (std::fgets(line, sizeof line, f)) {
+            unsigned long long id = 0;
+            if (std::sscanf(line, "%llx", &id) == 1) g_bad.insert(id);
+        }
+        std::fclose(f);
+    }
+    if (!g_bad.empty()) log("nvn/vk: %zu quarantined pipelines (pipelines.bad)", g_bad.size());
 #if defined(__linux__)
+    g_journal = ::open((dir + "/pipelines.crash").c_str(), O_RDWR | O_CREAT | O_TRUNC, 0644);
+    if (g_journal >= 0 && ftruncate(g_journal, off_t(kSlotBytes * kSlots)) != 0) {}
+#endif
+}
+
+void journal_begin(int slot, uint64_t id, const std::string& vs, const std::string& fs) {
+#if defined(__linux__)
+    if (g_journal < 0) return;
+    char rec[kSlotBytes] = {};
+    std::snprintf(rec, sizeof rec, "B %016llx %s %s\n", (unsigned long long)id, vs.c_str(), fs.c_str());
+    if (pwrite(g_journal, rec, sizeof rec, off_t(slot) * kSlotBytes) < 0) {}
+#else
+    (void)slot, (void)id, (void)vs, (void)fs;
+#endif
+}
+
+void journal_end(int slot) {
+#if defined(__linux__)
+    if (g_journal < 0) return;
+    char rec[kSlotBytes] = {};
+    if (pwrite(g_journal, rec, sizeof rec, off_t(slot) * kSlotBytes) < 0) {}
+#else
+    (void)slot;
+#endif
+}
+
+void worker(unsigned index) {
+#if defined(__linux__)
+    prctl(PR_SET_NAME, "nvn pipeline");
     setpriority(PRIO_PROCESS, uint32_t(syscall(SYS_gettid)), 5);  // behind the game's own threads
 #endif
     for (;;) {
@@ -85,7 +183,16 @@ void worker() {
             g_queue.pop_front();
         }
         const uint64_t t0 = plat::monotonic_ns();
+        journal_begin(int(index), job->sid, job->vs_hash, job->fs_hash);
+        // NX_TEST_CRASH_PIPELINE=<n>: dies here, inside the compile, on the n-th pipeline of the run (to test the quarantine).
+        static const long crash_at = [] {
+            const char* e = std::getenv("NX_TEST_CRASH_PIPELINE");
+            return e ? std::atol(e) : 0L;
+        }();
+        static std::atomic<long> compiled{0};
+        if (crash_at > 0 && ++compiled == crash_at) *static_cast<volatile int*>(nullptr) = 1;
         job->made = p_vkCreateGraphicsPipelines(vk_device(), job->cache, 1, &job->ci, nullptr, &job->result);
+        journal_end(int(index));
         job->ns = plat::monotonic_ns() - t0;
         std::lock_guard lk(g_mu);
         g_done.push_back(std::move(job));
@@ -95,8 +202,10 @@ void worker() {
 void async_submit(const std::shared_ptr<PipeJob>& job) {
     if (!g_started) {
         g_started = true;
-        unsigned n = std::thread::hardware_concurrency() >= 6 ? 2 : 1;
-        for (unsigned k = 0; k < n; k++) std::thread(worker).detach();
+        // One worker: with the crash quarantine the journal must name the one pipeline that was compiling when the process
+        // died (two in flight would quarantine an innocent one too, seen in the first test).
+        unsigned n = 1;
+        for (unsigned k = 0; k < n; k++) std::thread(worker, k).detach();
         log("nvn/vk: pipelines compiled on %u background thread%s; a draw whose pipeline is not ready is skipped and "
             "asked again (NX_ASYNC_PIPELINES=0: on the replay thread)", n, n == 1 ? "" : "s");
     }
@@ -159,6 +268,15 @@ VkPipeline graphics_pipeline(const PipelineKey& key, const ProgramLayout& layout
         async_collect([&](const Key& done, VkPipeline p) { cache.emplace(done, p); });
         if (auto it = cache.find(k); it != cache.end()) return (last = &*it)->second;
         if (async_pending(k)) return VK_NULL_HANDLE;
+    }
+    quarantine_load();
+    const uint64_t sid = stable_id(key);
+    if (!g_bad.empty() && g_bad.count(sid)) {  // it crashed the compiler on an earlier run: its draws are skipped
+        static int logged = 0;
+        if (logged++ < 5)
+            log("nvn/vk: pipeline vs %s + fs %s is quarantined (it crashed the driver's compiler): draws skipped",
+                key.vs ? key.vs->hash.c_str() : "-", key.fs ? key.fs->hash.c_str() : "-");
+        return VK_NULL_HANDLE;
     }
 
     ReplayPhase phase_scope("pipeline: create info + shader modules");
@@ -354,6 +472,7 @@ VkPipeline graphics_pipeline(const PipelineKey& key, const ProgramLayout& layout
     ci.layout = layout.layout;
     job->cache = pipeline_cache();
     job->k = k;
+    job->sid = sid;
     job->vs_hash = key.vs ? key.vs->hash : "-";
     job->fs_hash = key.fs ? key.fs->hash : "-";
     if (async_pipelines()) {  // the driver compiles on a worker; this draw is dropped and tried again next time
@@ -363,7 +482,9 @@ VkPipeline graphics_pipeline(const PipelineKey& key, const ProgramLayout& layout
     VkPipeline p = VK_NULL_HANDLE;
     ReplayPhase driver_scope("pipeline: driver compile (on the replay thread)");
     const uint64_t t0 = plat::monotonic_ns();
+    journal_begin(3, sid, job->vs_hash, job->fs_hash);
     VkResult made = p_vkCreateGraphicsPipelines(vk_device(), job->cache, 1, &ci, nullptr, &p);
+    journal_end(3);
     note_pipeline_created(plat::monotonic_ns() - t0);
     if (made != VK_SUCCESS)
         log("nvn/vk: pipeline for %s + %s failed", job->vs_hash.c_str(), job->fs_hash.c_str());

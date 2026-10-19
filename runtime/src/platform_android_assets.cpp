@@ -7,6 +7,8 @@
 #include <cstdlib>
 #include <string>
 
+#include <nx/runtime.h>
+
 #include "platform.h"
 
 namespace nx::plat {

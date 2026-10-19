@@ -113,7 +113,23 @@ the library had 4,466 `cas`, 669 `ldadd`-class and 23 `swp` (counted over the co
 Not yet checked on the phone when this was written. The same phone has a Vulkan 1.1.128 device driver: the first real test of the
 Vulkan 1.1 floor (section 4).
 
-## 8. Still open
+## 8. The POCO F6 (Adreno 735): the driver's shader compiler crashes (19/10)
+
+A diagnostics zip from a Xiaomi 24069PC21G (Snapdragon 8s Gen 3, Android 15, driver 802fa01e) of the v8 APK: 7 crashes in 7 runs, always
+`SIGSEGV` (null dereference, fault address 0x48) in `/vendor/lib64/libllvm-qgl.so` (`CreateQGLCShader`) under `vkCreateGraphicsPipelines`,
+from the thread that `nvn_pipeline_graphics.cpp:worker()` runs on (it shows as "nvn replay": a thread inherits its creator's name). The
+backtrace is identical in all seven (deterministic: one shader pair crashes that compiler). The build is identified by the BuildId in the
+backtrace (`b151d318...` = the v8 library); the frames in our code symbolize against `private/castlevania-full/build-android/libcastlevania-full.so`
+with `llvm-symbolizer`. Its config also names a custom Turnip driver (`NX_VK_DRIVER=...`) but the log shows the stock driver in use.
+
+**Crash quarantine** (`nvn_pipeline_graphics.cpp`, `NX_PIPELINE_QUARANTINE=0` off): before each compile a slot of `pipelines.crash` in the data
+folder names the pipeline (one `pwrite`, which survives the process dying). If the next start finds a slot set, that pipeline goes into
+`pipelines.bad` and is never compiled again: its draws are skipped (one object missing instead of a game that cannot start) and the shader pair
+is logged (`the last run died compiling the pipeline vs ... + fs ...`), which is what is needed to fix the translation. Tested on the PC with
+`NX_TEST_CRASH_PIPELINE=<n>` (dies inside the n-th compile): run 1 exits 139, run 2 starts, logs the quarantine and plays (90 blocks). The first
+test quarantined an innocent pipeline too (two workers in flight when one died), so there is **one compile worker** now.
+
+## 9. Still open
 
 * **Green scene on the Galaxy A56 (Xclipse 540)**: not found. Refuted there: FXAA (`fxaa=0`), native ASTC (`NX_ASTC_DECODE=1`). The
   interlock declaration (3) and the semaphore reuse (3) are the suspects fixed on the PC side; they need the phone to confirm. The
