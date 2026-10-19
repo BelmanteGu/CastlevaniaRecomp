@@ -10,6 +10,7 @@ usage: android_profile_report.py <profile.txt> [--tid N] [--top 40] [--lib libX.
 quente ganha o nome do metodo C# e o relatorio agrega por assembly e por classe.
 """
 import argparse
+import bisect
 import collections
 import glob
 import os
@@ -28,6 +29,23 @@ def symbolizer():
     return sorted(found)[-1] if found else 'llvm-symbolizer'
 
 
+def symtab_names(pcs, lib):
+    """Resolve pelo simbolo mais proximo antes do pc (nm -n -C): serve para executavel sem DWARF, onde o
+    llvm-symbolizer (principalmente o do NDK r19) devolve so '??'."""
+    out = subprocess.run(['nm', '-n', '-C', '--defined-only', lib], capture_output=True, text=True).stdout
+    syms = []
+    for line in out.splitlines():
+        parts = line.split(None, 2)
+        if len(parts) == 3 and parts[1] in 'tTwW':
+            syms.append((int(parts[0], 16), parts[2]))
+    addrs = [a for a, _ in syms]
+    names = {}
+    for pc in pcs:
+        i = bisect.bisect_right(addrs, int(pc, 16)) - 1
+        names[pc] = syms[i][1] + '  ' if i >= 0 else ''
+    return names
+
+
 def symbolize(pcs, lib=LIB):
     if not pcs:
         return {}
@@ -43,6 +61,8 @@ def symbolize(pcs, lib=LIB):
     for pc, b in zip(pcs, blocks):
         loc = b[1].replace(ROOT + '/', '') if len(b) > 1 else ''
         names[pc] = f'{b[0]}  {loc}'
+    if all(n.startswith('??') for n in names.values()):
+        return symtab_names(pcs, lib)  # sem DWARF
     return names
 
 

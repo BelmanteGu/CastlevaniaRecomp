@@ -22,7 +22,8 @@ Living log, newest first. Dates are 2026. The original port (05/10-08/10, code l
 
 - Il2CppDumper on the full game's NSO + metadata (v31, not encrypted): 248,607 methods with addresses. 61.8% of the
   401,965 lifted functions get a C# name (every managed method); mscorlib is 29% of the lifted lines, the game itself 7.5%. `tools/il2cpp_names.py` builds the map;
-  `android_profile_report.py --names` shows hot functions and aggregates by assembly/class. No profile captured yet.
+  `android_profile_report.py --names` shows hot functions and aggregates by assembly/class. First PC profile captured: 70% of samples in native engine code, 5.2% in C#, libm `fmaf` 6.7%; an `floorf` override was
+  tried and removed (no gain, wrong attribution; kept in the study as a wrong turn).
   Study: [docs/castlevania/studies/il2cpp-names-1810.md](docs/castlevania/studies/il2cpp-names-1810.md).
 
 ## 16/10 (night): the S23 crash at a stage change
