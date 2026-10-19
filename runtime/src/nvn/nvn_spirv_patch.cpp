@@ -430,6 +430,11 @@ std::vector<uint32_t> patched_spirv(const ShaderInfo* s, const uint8_t* kinds, u
             ok ? " read (0, 0, 0, 1)" : ", left as they are");
     }
     if (clamp_uniform_indices(code, next, nullptr)) code.swap(next);
+    if (strip_interlock_wanted() && strip_interlock(code, next)) {
+        code.swap(next);
+        static int logged = 0;
+        if (logged++ < 3) log("nvn/vk: shader %s: unused fragment shader interlock declaration removed", s->hash.c_str());
+    }
     return code;
 }
 

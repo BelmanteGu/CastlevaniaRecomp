@@ -50,6 +50,8 @@
 #include "platform.h"
 
 namespace nx {
+bool castlevania_urp_tier_wanted();               // urp_tier.cpp
+void castlevania_urp_tier_apply(uint64_t asset);  // urp_tier.cpp
 namespace {
 
 constexpr uint64_t kInit = 0x1F31670, kSetRenderScale = 0x1F31B30, kClassSlot = 0x6BEFC90;
@@ -195,6 +197,7 @@ void render_wrap(CPU& c) {
         if (g_scale > 0 && old != g_scale) st<float>(asset + kRenderScaleField, g_scale);
         if (g_filter >= 0 && old_filter != g_filter) st<int32_t>(asset + kFilterField, g_filter);
         if (g_fsr_sharp >= 0) st<uint8_t>(asset + kFsrOverrideField, 1), st<float>(asset + kFsrSharpField, g_fsr_sharp);
+        castlevania_urp_tier_apply(asset);  // the quality tier (urp_tier.cpp)
         if (asset != last)
             log("scene scale: URP asset %llx in use: renderScale %.2f -> %.2f, upscaling filter %d -> %d",
                 (unsigned long long)asset, old, ld<float>(asset + kRenderScaleField), old_filter,
@@ -229,7 +232,7 @@ void render_wrap(CPU& c) {
 void castlevania_scene_scale_install() {
     g_scale = requested_scale();
     read_urp_options();
-    if (g_scale <= 0 && g_filter < 0 && g_fsr_sharp < 0) {
+    if (g_scale <= 0 && g_filter < 0 && g_fsr_sharp < 0 && !castlevania_urp_tier_wanted()) {
         log("scene scale: the game's own (0.7; NX_SCENE_SCALE / scene_scale=<0.25..2.0> to change it)");
         return;
     }

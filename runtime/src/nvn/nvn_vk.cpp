@@ -96,10 +96,12 @@ bool has_extension(const std::vector<VkExtensionProperties>& list, const char* n
 void* g_gipa = nullptr;  // vkGetInstanceProcAddr, for surfaces made later (make_surface)
 bool make_surface();
 bool g_dynamic_rendering = false;  // 1.3 core on both sides, and the feature on
+bool g_pixel_interlock = false;    // VK_EXT_fragment_shader_interlock enabled with fragmentShaderPixelInterlock
 
 }  // namespace
 
 bool dynamic_rendering_available() { return g_dynamic_rendering; }
+bool pixel_interlock_available() { return g_pixel_interlock; }
 
 namespace {
 
@@ -162,6 +164,17 @@ bool init() {
     VkPhysicalDeviceProperties props{};
     p_vkGetPhysicalDeviceProperties(g_physical, &props);
     p_vkGetPhysicalDeviceMemoryProperties(g_physical, &g_memory);
+    {  // for the game's per-GPU choices (games/castlevania-full/urp_tier.cpp)
+        char vendor[16];
+        std::snprintf(vendor, sizeof vendor, "%04x", props.vendorID);
+#if defined(_WIN32)
+        _putenv_s("NX_GPU_VENDOR", vendor);
+        _putenv_s("NX_GPU_NAME", props.deviceName);
+#else
+        setenv("NX_GPU_VENDOR", vendor, 1);
+        setenv("NX_GPU_NAME", props.deviceName, 1);
+#endif
+    }
 
     g_gipa = reinterpret_cast<void*>(gipa);
     if (!make_surface()) return false;
@@ -194,6 +207,9 @@ bool init() {
     VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
     VkPhysicalDeviceIndexTypeUint8FeaturesEXT fu8{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_INDEX_TYPE_UINT8_FEATURES_EXT};
     VkPhysicalDeviceDepthClipControlFeaturesEXT fclip{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_CLIP_CONTROL_FEATURES_EXT};
+    // 2,909 of the 5,402 shaders declare FragmentShaderPixelInterlockEXT: using the capability without the extension and its
+    // feature enabled is undefined (Adreno forgives it; the Xclipse compiler may not).
+    VkPhysicalDeviceFragmentShaderInterlockFeaturesEXT fint{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADER_INTERLOCK_FEATURES_EXT};
     struct {  // VkPhysicalDevicePortabilitySubsetFeaturesKHR, without its header (beta extensions)
         VkStructureType sType = VkStructureType(1000163000);
         void* pNext = nullptr;
@@ -211,6 +227,11 @@ bool init() {
         dexts.push_back("VK_EXT_index_type_uint8");
         *tail = &fu8, tail = &fu8.pNext;
     }
+    const bool has_interlock = has_extension(dext, "VK_EXT_fragment_shader_interlock");
+    if (has_interlock) {
+        dexts.push_back("VK_EXT_fragment_shader_interlock");
+        *tail = &fint, tail = &fint.pNext;
+    }
     if (has_extension(dext, "VK_EXT_depth_clip_control")) {
         dexts.push_back("VK_EXT_depth_clip_control");
         *tail = &fclip, tail = &fclip.pNext;
@@ -222,6 +243,9 @@ bool init() {
     p_vkGetPhysicalDeviceFeatures2(g_physical, &features);
     g_depth_clip_control = fclip.depthClipControl;
     g_dynamic_rendering = chain13 && f13.dynamicRendering;
+    g_pixel_interlock = has_interlock && fint.fragmentShaderPixelInterlock;
+    log("nvn/vk: fragment shader interlock: extension %u, pixel %u, sample %u (the shaders that declare it: 54%%)",
+        has_interlock ? 1u : 0u, fint.fragmentShaderPixelInterlock, fint.fragmentShaderSampleInterlock);
     log("nvn/vk: API %u.%u asked, device %u.%u: %s, shaderDrawParameters %u", VK_API_VERSION_MAJOR(app.apiVersion),
         VK_API_VERSION_MINOR(app.apiVersion), VK_API_VERSION_MAJOR(props.apiVersion), VK_API_VERSION_MINOR(props.apiVersion),
         g_dynamic_rendering ? "dynamic rendering" : "render pass objects (no dynamic rendering)", fdp.shaderDrawParameters);
@@ -712,7 +736,9 @@ void gpu_present(uint64_t texture, const int32_t* crop) {
     bool dump = src && due;
     if (dump) transition(g_cb, *src, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);  // the present pass left it sampled
     dump = dump && frame_dump_record(g_cb, *src);
-    VkSemaphore rendered = async_gpu() ? frame_rendered_semaphore(index) : g_rendered;
+    // One per swapchain image in both modes: a single semaphore reused while an earlier present may still wait on it is
+    // invalid (VUID-vkQueueSubmit-pSignalSemaphores-00067, found with the Khronos validation layer).
+    VkSemaphore rendered = frame_rendered_semaphore(index);
     if (async_gpu())  // the blit's fence is not waited for (vkQueuePresentKHR waits on `rendered`); a dumped frame is
         frame_submit(acquired, rendered, {}, dump);
     else

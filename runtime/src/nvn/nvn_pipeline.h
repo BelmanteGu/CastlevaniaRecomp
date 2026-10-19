@@ -88,6 +88,9 @@ void clip_z_module(const ShaderInfo* s, std::vector<uint32_t>& code);           
 // 2 signed bits), and a copy of a module with those locations declared as integers and bitcast to float on load.
 uint32_t vertex_int_kind(uint32_t nvn_format);
 bool patch_int_inputs(const std::vector<uint32_t>& in, const uint8_t kinds[16], std::vector<uint32_t>& out);
+// nvn_spirv_interlock.cpp: no VK_EXT_fragment_shader_interlock on the device: the module without the interlock.
+bool strip_interlock_wanted();
+bool strip_interlock(const std::vector<uint32_t>& in, std::vector<uint32_t>& out);
 // Constant buffer reads with a computed index (c[k][index]) are clamped to the 64 KB a bank can hold, and the
 // set 0 bindings read that way are returned: those are bound zero-padded to 64 KB (nvn_spirv_patch.cpp).
 bool clamp_uniform_indices(const std::vector<uint32_t>& in, std::vector<uint32_t>& out, uint64_t* bindings);

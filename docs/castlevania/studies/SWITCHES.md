@@ -132,3 +132,16 @@ Files: `snap.txt` (every draw, clear and copy in order: programs, targets, state
 | `NX_HLE_LIBC=0` | run memcpy/memmove/memset/memcmp as recompiled guest code instead of the host HLE (default: host) |
 | `NX_PIPELINE_WARM_MS=<ms>` | per-present budget for building pipelines from `pipelines.manifest` ahead of their draws (default 3; 0 = off) |
 | `NX_VULKAN_API=1.1\|1.2\|1.3` | cap the Vulkan version asked for (default: the loader's, up to 1.3); below 1.3 the game uses render pass objects instead of dynamic rendering |
+
+## Compatibility and the integrated GPU (studies/compat-igpu-1910.md)
+| Switch | Effect |
+|---|---|
+| `NX_QUALITY=quality\|balanced\|performance\|turbo` (config `quality`) | presets that fill `NX_RENDER_HEIGHT` and `NX_SCENE_SCALE` when unset: balanced 720 / 0.7 (integrated GPU 69 fps), performance 720 / 0.5 (103 fps), turbo 720 / 0.4 (120 fps); `quality` / unset: the game's own |
+| `NX_URP_TIER=game\|auto\|medium\|low` (config `urp_tier`) | URP asset settings per GPU class (soft shadows, cascades, shadow map, HDR, LUT); default `auto` (medium on Intel, Xclipse, Mali, Adreno 6xx) |
+| `NX_URP_PROBE=1` | log the fields of every URP asset the game uses |
+| `NX_URP_LIGHTS=<n>` (config `urp_lights`) | experiment: at most n additional lights per object (0: off); no effect on speed measured |
+| `NX_STRIP_INTERLOCK=0\|1` | `0`: keep the interlock capability declaration the shaders carry; `1`: strip it from every module (default: strip it where unused, and everywhere on a device without the feature) |
+| `NX_NO_PASS_BARRIER=1`, `NX_PASS_BARRIER_NARROW=1`, `NX_UBWC_FLAGS=1`, `NX_CLEARS_TRANSFER=1` | measured on the integrated GPU: no gain (see the study) |
+| `NX_GPU_VENDOR`, `NX_GPU_NAME` | not switches: exported by the runtime when the Vulkan device is chosen (hex vendor id, device name) |
+| `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` | Vulkan validation layer (with `VK_LAYER_PATH` / `LD_LIBRARY_PATH` to its directory); it writes to stdout |
+

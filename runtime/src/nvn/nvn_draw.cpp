@@ -569,6 +569,7 @@ void pass_end_only(VkCommandBuffer cb, int reason) {
     // binning may start while this one finishes. A draw whose vertex shader samples a rendered image gets a barrier
     // of its own first (vertex_read_barrier). By default ALL_COMMANDS, as before.
     static const bool no_barrier = std::getenv("NX_NO_PASS_BARRIER") != nullptr;
+    if (gpu_profile_on()) gpu_profile_mark(cb, "pass end: drain + barrier");  // the interval after this mark = the barrier
     if (!no_barrier) {
         VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
         mb.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT |
@@ -587,11 +588,12 @@ void pass_end_only(VkCommandBuffer cb, int reason) {
     for (uint32_t k = 0; k < 9; k++)  // this pass's targets only (the other slots may name freed images)
         if ((k < g_pass.color_count || (k == 8 && g_pass.depth)) && g_pass_images[k])
             g_pass_images[k]->rendered_at = g_pass_serial;
-    gpu_profile_mark(cb, "outside passes (clears, uploads, copies)");
+    gpu_profile_mark(cb, "between passes: pending clears");  // the interval after this mark = clears_flush
 }
 void draw_end_rendering(VkCommandBuffer cb, int reason) {  // and the pending clears (nvn_clears.cpp)
     pass_end_only(cb, reason);
     clears_flush(cb);
+    if (gpu_profile_on()) gpu_profile_mark(cb, "between passes: uploads, state, transitions");  // until the next mark
 }
 bool pass_open() { return g_rendering; }
 bool pass_open_on(const Targets& t) { return g_rendering && targets_same(g_pass, t); }

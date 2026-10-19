@@ -73,6 +73,7 @@ void castlevania_guest_stdout_install(); // guest_stdout.cpp
 void castlevania_display_size_install(); // display_size.cpp (NX_DISPLAY_RES: widescreen)
 void castlevania_frame_rate_install();   // frame_rate.cpp (NX_TARGET_FPS: above 60 / 30)
 void castlevania_font_install();         // font.cpp (the PC text font; NX_SWITCH_FONT=1: the Switch's)
+void castlevania_quality_install();      // quality.cpp (NX_QUALITY: render height + scene scale presets)
 void castlevania_scene_scale_install();  // scene_scale.cpp (NX_SCENE_SCALE: URP render scale of the 3D scene)
 
 void game::after_init() {
@@ -80,6 +81,7 @@ void game::after_init() {
     castlevania_video_stub_install();
     castlevania_eh_install();
     castlevania_guest_stdout_install();
+    castlevania_quality_install();  // before the two that read its options
     castlevania_display_size_install();
     castlevania_frame_rate_install();
     castlevania_scene_scale_install();
