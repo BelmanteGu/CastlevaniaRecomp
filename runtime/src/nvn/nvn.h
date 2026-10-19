@@ -345,9 +345,33 @@ struct Cmd {
     uint32_t blob = 0;  // index into CmdList::blobs (decoded state, inline data)
 };
 
+// The decoded states and inline data of a list, one after the other in a single buffer. It was a vector of vectors: one heap
+// allocation per bind recorded (and one free when the list died), which showed as malloc/free in the profiles of the PC and
+// the phone's render thread (~3-4%). Read-only once the list is ended, so a view's pointer stays valid.
+struct BlobView {
+    const uint8_t* p = nullptr;
+    size_t n = 0;
+    const uint8_t* data() const { return p; }
+    size_t size() const { return n; }
+};
+struct BlobList {
+    std::vector<uint8_t> bytes;
+    std::vector<uint32_t> ends;  // where blob i ends in `bytes`
+    size_t size() const { return ends.size(); }
+    BlobView operator[](size_t i) const {
+        uint32_t b = i ? ends[i - 1] : 0;
+        return {bytes.data() + b, size_t(ends[i] - b)};
+    }
+    void add(const void* data, size_t n) {
+        const uint8_t* u = static_cast<const uint8_t*>(data);
+        bytes.insert(bytes.end(), u, u + n);
+        ends.push_back(uint32_t(bytes.size()));
+    }
+};
+
 struct CmdList {
     std::vector<Cmd> cmds;
-    std::vector<std::vector<uint8_t>> blobs;
+    BlobList blobs;
     uint64_t handle = 0;     // its NVNcommandHandle
     uint64_t epoch = 0;      // the texture epoch when its recording ended (nvn_incarnation.cpp): what its draws name
     uint32_t skinned = 0;    // NX_TRACE_SKINLISTS: binds of skinned programs (a vertex input at location 6) in it
