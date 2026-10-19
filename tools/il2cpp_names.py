@@ -98,7 +98,7 @@ def lifted(gen_dir, tsv, top):
     for f in glob.glob(os.path.join(gen_dir, 'code_*.cpp')):
         cur = None
         for line in open(f, encoding='utf-8', errors='ignore'):
-            m = re.match(r'void main_([0-9a-f]{8})\(', line)
+            m = re.match(r'void main_([0-9a-fA-F]{8})\(', line)
             if m:
                 cur = int(m.group(1), 16)
                 size[cur] = 0

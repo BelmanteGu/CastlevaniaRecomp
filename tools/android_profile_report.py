@@ -83,7 +83,7 @@ def main():
 
     def managed_label(pc):
         fn = fn_of(pc)
-        m = re.match(r'main_([0-9a-f]{8})', fn)
+        m = re.match(r'main_([0-9a-fA-F]{8})', fn)
         return il2cpp_names.label(managed, int(m.group(1), 16)) if managed and m else None
 
     for pc, n in first_self.most_common(a.top):
@@ -93,7 +93,7 @@ def main():
         by_asm, by_cls, unnamed = collections.Counter(), collections.Counter(), 0
         for pc, n in first_self.items():
             fn = fn_of(pc)
-            mm = re.match(r'main_([0-9a-f]{8})', fn)
+            mm = re.match(r'main_([0-9a-fA-F]{8})', fn)
             m = managed.get(int(mm.group(1), 16)) if mm else None
             if m:
                 by_asm[m[0]] += n

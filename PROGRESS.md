@@ -20,8 +20,8 @@ Living log, newest first. Dates are 2026. The original port (05/10-08/10, code l
 
 ## 18/10: managed (C#) names for the lifted functions (branch `il2cpp-names-optimization`)
 
-- Il2CppDumper on the full game's NSO + metadata (v31, not encrypted): 248,607 methods with addresses. 52.2% of the
-  39,885 lifted functions get a C# name; mscorlib is 27.6% of the lifted code. `tools/il2cpp_names.py` builds the map;
+- Il2CppDumper on the full game's NSO + metadata (v31, not encrypted): 248,607 methods with addresses. 61.8% of the
+  401,965 lifted functions get a C# name (every managed method); mscorlib is 29% of the lifted lines, the game itself 7.5%. `tools/il2cpp_names.py` builds the map;
   `android_profile_report.py --names` shows hot functions and aggregates by assembly/class. No profile captured yet.
   Study: [docs/castlevania/studies/il2cpp-names-1810.md](docs/castlevania/studies/il2cpp-names-1810.md).
 

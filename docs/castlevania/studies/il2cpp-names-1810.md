@@ -15,13 +15,23 @@ functions (`main_XXXXXXXX`). The game is Unity 2022.3 IL2CPP, so every managed m
    lines; no address has two names).
 
 ## What it showed (static, no profile yet)
-- 39,885 functions lifted; **20,816 (52.2%) have a managed name**; they hold 61.7% of the 2.14 M C++ lines. The rest is
-  native (engine, libil2cpp, SDK) and has no name in the metadata.
-- **mscorlib alone is 27.6% of the lifted code** (9,519 functions, 590 k lines); `System.Array` is 2,057 functions /
-  130 k lines (per-type generic instantiations). `System.Xml`, `System.Data`, `Newtonsoft.Json`, `System.Core`
-  (LINQ expressions) add another ~17%. The game's own `Assembly-CSharp` is 1,442 functions / 81 k lines (3.8%).
-- Reading: most lifted code is .NET base library, lifted because it is reachable, not because it is hot. It affects APK
-  size and build time; it affects speed only if the profile says it is hot. **That needs a profile.**
+- **401,965 functions lifted; 248,607 (61.8%) have a managed name, which is every method in `script.json`**: the whole
+  managed side is lifted. The other 153 k are native (engine, libil2cpp, SDK) and have no name in the metadata. They hold
+  22.8 M C++ lines, 66.7% of them in named functions.
+- **mscorlib alone is 29% of the lifted lines** (96,925 functions, 6.6 M lines); `System.Array` is 15,666 functions / ~1 M
+  lines (generic instantiations). The game's own `Assembly-CSharp` is 29,111 functions / 1.7 M lines (7.5%).
+  Then UIElements (606 k), System.Xml (493 k), System.Core/LINQ (404 k), InputSystem (371 k), CoreModule (362 k),
+  System.Data (336 k), URP runtime (223 k), TextMeshPro (139 k).
+- Biggest named functions are text/layout code: `TMPro.TextMeshProUGUI.GenerateTextMesh` (8.2 k lines), the same in
+  `TextCore.TextGenerator` and `TextMeshPro`, `TMP_Text.ValidateHtmlTag` (6.2 k). Text mesh generation is a classic
+  per-frame CPU cost in Unity UI: the first thing to look for in a profile.
+- Reading: much of the lifted code is .NET base library, lifted because it is reachable, not because it is hot. It affects
+  APK size and build time; it affects speed only if the profile says it is hot. **That needs a profile.**
+
+> Correction: the first version of this study (commit 22a5035) said 39,885 functions / 52.2% / mscorlib 27.6%. Wrong: the
+> generated names use UPPERCASE hex (`main_000000A0`) and the regex only matched lowercase, so it saw the 10% of functions
+> whose address has no hex letters (biased sample). Fixed in `tools/il2cpp_names.py` and `android_profile_report.py`.
+> Lesson: check the total against an independent number (the runtime log says "main ... 401965 functions").
 
 ## Tooling
 - `tools/il2cpp_names.py`: `build`, `lifted` (code per assembly/class, biggest functions), `lookup <main_xxxxxxxx>`.
@@ -37,5 +47,5 @@ functions (`main_XXXXXXXX`). The game is Unity 2022.3 IL2CPP, so every managed m
 2. `python tools/android_profile_report.py profile.txt --lib private/castlevania-full/build-android/libcastlevania-full.so --names private/castlevania-full/il2cpp-names/names.tsv`.
 3. Choose from the data: hot managed methods (skip/shortcut by name), allocation sources (garbage collector, OPEN 9),
    libil2cpp helpers worth a native version, first-call method initialization during loading.
-Honest limits: 47.8% of lifted functions are unnamed (native); the sampler gives the first frame in our code only;
+Honest limits: 38.2% of lifted functions are unnamed (native); the sampler gives the first frame in our code only;
 no profile has been captured yet, so no speed claim is made here.
