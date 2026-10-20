@@ -131,9 +131,35 @@ test quarantined an innocent pipeline too (two workers in flight when one died),
 
 ## 9. Still open
 
-* **Green scene on the Galaxy A56 (Xclipse 540)**: not found. Refuted there: FXAA (`fxaa=0`), native ASTC (`NX_ASTC_DECODE=1`). The
-  interlock declaration (3) and the semaphore reuse (3) are the suspects fixed on the PC side; they need the phone to confirm. The
-  APK ladder (`castlevania-full-desbloqueado.apk` of 16/10, v2, v3, v4) tells whether it is the driver or a regression of the
-  last days; the phone was not on `adb` when this was written.
+* **Green scene on the Galaxy A56 (Xclipse 540)**: fixed, see section 10. Left open there: a band of noisy pixels at the top
+  left of the title background (above the cathedral), seen before the fix too; not looked at yet.
 * HUD portrait (top left) is a plain white rectangle on the PC too, and the bats are unverified: see the HUD notes in
   `PROGRESS.md`.
+
+## 10. Green scene on the Galaxy A56: a missing write-after-write barrier (20/10)
+
+**Symptom**: on the A56 (Exynos 1580, Xclipse 540) everything drawn into the scene (backgrounds, 3D) came out green and
+different on every run; the UI, drawn after the post chain, was right. Same build on the PC (NVIDIA): correct.
+
+**How it was found** (RenderDoc reboots this phone at Launch, the Vulkan validation layer only reported a
+`maxCombinedClipAndCullDistances` 9 > 8, so neither helped):
+* `NX_TRACE_DRAWS` (it logs to logcat, not to `nx.log`) showed the scene post pass (fs `16d6870a`) sampling a 1024x32 colour
+  grading LUT (texture `1ac`), built by fs `5305ce7c` from eight 128x1 R16F curve textures (`1af..1bd`).
+* `NX_DUMP_FRAMES` + `NX_DUMP_ON_TARGET` + `NX_DUMP_TEXTURES` + `NX_DUMP_RAW=1` on the phone and on the PC: the LUT had R = 0
+  and B = 0 everywhere on the phone (G ramps 0..253), all three channels on the PC. Four of the eight curve textures (`1b1`,
+  `1b5`, `1bb`, `1bd`: every second one in bind order) were all zero on the phone and filled on the PC.
+* A temporary log in `apply_texel_writes` showed all eight receiving the right 256 bytes, so the data was written and then lost.
+* Not the cause (tried on the phone): R11G11B10 emulation, URP tier, `NX_PIPELINED=0`, `NX_ASYNC_PIPELINES=0`, `NX_HASH_SMALL`,
+  `NX_COPY_DEFERRED_MIN=1`, `NX_NO_IMAGE_SHARE`, `NX_SUBMIT_CHUNK_DRAWS`, `NX_UBWC_FLAGS`, ending the pass before a late transfer.
+  Screenshots alone misled: the picture changed with timing, the LUT dump did not lie.
+
+**Cause**: `ensure_contents` fills a texture from guest memory (`upload_texture`, zeros for these) and then `apply_texel_writes`
+copies the real data (`nvnTextureWriteTexels` / `CopyBufferToTexture`) into the same texels. Two transfer writes to one region
+with no barrier between them (`transition` is a no-op when the image is already TRANSFER_DST). NVIDIA runs them in order;
+Xclipse sometimes finished the zero upload last. `NX_PIPELINED=0` changed which textures lost.
+
+**Fix** (`nvn_pipeline.cpp`): a TRANSFER -> TRANSFER memory barrier (TRANSFER_WRITE -> TRANSFER_WRITE) before the texel writes and
+after each one. After it the LUT has all three channels and the title is in colour. `NX_COPY_WAW_BARRIER=0`: as before.
+
+**Lesson**: after a transfer to an image, any later transfer to the same region needs its own barrier even when the layout stays
+the same. Other code that copies twice over one image (look for `transition` used as the only ordering) may have the same flaw.
