@@ -304,6 +304,23 @@ void apply_texel_writes(VkCommandBuffer cb, Texture& t, GpuImage& img) {
     img.texels = true;
     VkImageLayout back = img.layout;
     transition(cb, img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+    // The image may have just been filled from guest memory (upload_texture) and the writes below go over the same
+    // texels: two transfers to one region need a write-after-write barrier. NVIDIA ran the copies in order; Xclipse
+    // finished the older one last, and the 128x1 curve textures of the colour-grading LUT stayed zero (green scene).
+    // NX_COPY_WAW_BARRIER=0: as before.
+    static const bool waw = [] {
+        const char* e = std::getenv("NX_COPY_WAW_BARRIER");
+        return !(e && e[0] == '0');
+    }();
+    auto copy_barrier = [&] {
+        if (!waw) return;
+        VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+        mb.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        mb.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        p_vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &mb, 0, nullptr, 0,
+                               nullptr);
+    };
+    copy_barrier();
     bool is3d = img.view_type == VK_IMAGE_VIEW_TYPE_3D;
     for (const auto& w : writes) {
         if (w.level >= img.levels) continue;
@@ -324,6 +341,7 @@ void apply_texel_writes(VkCommandBuffer cb, Texture& t, GpuImage& img) {
         r.imageOffset = {int32_t(w.x), int32_t(w.y), is3d ? int32_t(w.z) : 0};
         r.imageExtent = {w.w, w.h, is3d ? w.d : 1};
         p_vkCmdCopyBufferToImage(cb, u.buffer, img.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &r);
+        copy_barrier();  // the next write may cover the same texels
     }
     if (back != VK_IMAGE_LAYOUT_UNDEFINED) transition(cb, img, back);
 }
