@@ -251,6 +251,25 @@ const ProgramLayout& program_layout(const std::vector<const ShaderInfo*>& stages
             vb.descriptorCount = std::max(1u, b.count);
             vb.stageFlags |= stage_bit(s->stage);
         }
+    // Each stage's descriptors against the device's per-stage limits (a shader with more makes no pipeline).
+    for (const ShaderInfo* s : stages) {
+        uint32_t ubo = 0, ssbo = 0, sampled = 0, samplers = 0, simg = 0;
+        for (const DescriptorBinding& b : s->refl.bindings) {
+            const uint32_t n = std::max(1u, b.count);
+            switch (VkDescriptorType(b.type)) {
+                case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER: ubo += n; break;
+                case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER: ssbo += n; break;
+                case VK_DESCRIPTOR_TYPE_SAMPLER: samplers += n; break;
+                case VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER: samplers += n, sampled += n; break;
+                case VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE:
+                case VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER: sampled += n; break;
+                case VK_DESCRIPTOR_TYPE_STORAGE_IMAGE:
+                case VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER: simg += n; break;
+                default: break;
+            }
+        }
+        note_stage_descriptors(s->hash.c_str(), ubo, ssbo, sampled, samplers, simg);
+    }
     ProgramLayout pl;
     // On by default on Android only (NX_DYNAMIC_UBO=0/1 overrides): on the Mac (MoltenVK) every frame came out black
     // and the GPU hung a few thousand frames in (2026-10-01), cause not found yet.

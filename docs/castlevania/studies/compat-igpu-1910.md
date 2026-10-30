@@ -163,3 +163,30 @@ after each one. After it the LUT has all three channels and the title is in colo
 
 **Lesson**: after a transfer to an image, any later transfer to the same region needs its own barrier even when the layout stays
 the same. Other code that copies twice over one image (look for `transition` used as the only ordering) may have the same flaw.
+
+## 11. Mali and Vulkan 1.1 readiness: device limits and unused subgroup capabilities (29/10)
+
+Looked at the Shinobi and Wonder repositories and at the LASRecomp-Android-Plus releases (notes only, no source) for Mali, shader
+precompilation and Vulkan 1.1. Nothing there is Mali-specific beyond a render-scale tier; LASRecomp's 1.1.1 says a Mali-G57 with Vulkan
+1.1 "can't run the game" and offers a custom driver (PanVK) instead of a fix. What the runtime lacked, found by reading it:
+* it never read `maxUniformBufferRange` (the spec floor is 16 KB; the banks are bound up to 64 KB), per-stage descriptor limits,
+  `maxComputeSharedMemorySize` (compute is patched to 32 KB; floor 16 KB) or the subgroup properties;
+* every one of the 5,402 translated shaders declares GroupNonUniform Vote/Ballot/Shuffle, but only 253 fragment shaders execute a subgroup
+  instruction (251 only `OpGroupNonUniformShuffle`, 2 also Ballot and Vote). The same pattern as the interlock declaration: a device
+  that does not back the capability in the fragment stage (a Mali) can refuse 5,149 modules that never needed it.
+
+Done:
+* `read_device_limits` (`nvn_caps.cpp`) logs the limits and the subgroup stages and operations at start, with a `WARNING` line for each
+  value below what the code assumes (uniform range < 64 KB, shared memory < 32 KB, fewer than 4 sets, 16 vertex bindings or 8 colour
+  targets, no fragment-stage shuffle). `note_stage_descriptors` warns once per kind when a stage has more descriptors than the device allows.
+* Uniform and storage buffer ranges are clamped to the device's range (`nvn_sets.cpp`) instead of an invalid descriptor.
+* `strip_subgroup` (`nvn_spirv_subgroup.cpp`, `NX_STRIP_SUBGROUP=0` off) drops each GroupNonUniform capability no instruction or
+  built-in of the module needs. Over the 5,402 shaders: 5,149 end with none, 251 with Shuffle only, 2 unchanged; no instruction
+  changed; `spirv-val --target-env vulkan1.1` over the 5,400 changed modules: the only invalid one is `8aa7c2a144799b6f`, which
+  already was (section 2).
+* PC, integrated Intel (limits: uniform range 1 GB, subgroup 32 with all operations): modules accepted, scene correct, 60 fps.
+
+Not verified: any Mali, any real Vulkan 1.1 driver (the Redmi's 1.1.128 is the candidate), and the phones with this build.
+Next, in order: precompile the known pipelines on the first start with a progress screen (the manifest holds 330; the A56 log shows
+177 still waiting for shaders), then a BC to ASTC transcode at import for GPUs without BC.
+

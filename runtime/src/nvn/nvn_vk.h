@@ -123,6 +123,24 @@ bool async_gpu();  // the slots are in use (either mode)
 bool pipelined();  // NX_PIPELINED: fences not waited for, write-backs copied before gpu_submit returns
 // The extensions and memory types that the Android performance plan depends on, logged once (nvn_caps.cpp).
 void log_device_caps(VkPhysicalDevice physical, const std::vector<VkExtensionProperties>& extensions);
+// What the translated shaders and the descriptor code assume of the device, read once when it is made (nvn_caps.cpp).
+// Before that every limit is "unlimited", so nothing is clamped by mistake. The values the Vulkan spec only guarantees
+// at a low floor (16 KB uniform ranges, 16 samplers per stage, 16 KB shared memory) are the ones that differ on phones.
+struct DeviceLimits {
+    uint32_t max_uniform_range = UINT32_MAX, max_storage_range = UINT32_MAX;
+    uint32_t per_stage_uniform = UINT32_MAX, per_stage_storage = UINT32_MAX, per_stage_sampled = UINT32_MAX,
+             per_stage_samplers = UINT32_MAX, per_stage_storage_images = UINT32_MAX;
+    uint32_t shared_memory = UINT32_MAX;
+    uint32_t subgroup_size = 0;               // 0: not reported (Vulkan 1.0 instance)
+    VkShaderStageFlags subgroup_stages = 0;   // stages that can run subgroup operations
+    VkSubgroupFeatureFlags subgroup_ops = 0;  // which operations
+    bool subgroup_known = false;
+};
+void read_device_limits(VkPhysicalDevice physical);
+const DeviceLimits& device_limits();
+// A stage's descriptor counts (nvn_pipeline.cpp, when a layout is built): warns once per kind past the device limit.
+void note_stage_descriptors(const char* shader, uint32_t uniform, uint32_t storage, uint32_t sampled, uint32_t samplers,
+                            uint32_t storage_images);
 uint32_t upload_memory_type(uint32_t bits);
 bool native_r11g11b10();
 bool ubwc_flags();  // MUTABLE_FORMAT only with a format list (nvn_caps.cpp; Android)  // NVN 0x3f as B10G11R11_UFLOAT (nvn_caps.cpp; Android)  // the upload ring's memory type (nvn_caps.cpp)

@@ -168,6 +168,7 @@ set(NX_RUNTIME_SOURCES
     runtime/src/nvn/nvn_spirv_patch.cpp
     runtime/src/nvn/nvn_spirv_clip.cpp
     runtime/src/nvn/nvn_spirv_interlock.cpp
+    runtime/src/nvn/nvn_spirv_subgroup.cpp
     runtime/src/nvn/nvn_present.cpp
     runtime/src/nvn/nvn_aa.cpp
     runtime/src/nvn/nvn_pipeline_cache.cpp
