@@ -98,6 +98,9 @@ bool patch_int_inputs(const std::vector<uint32_t>& in, const uint8_t kinds[16], 
 bool strip_interlock_wanted();
 bool strip_interlock(const std::vector<uint32_t>& in, std::vector<uint32_t>& out);
 // nvn_spirv_subgroup.cpp: GroupNonUniform capabilities the module declares but no instruction or built-in uses.
+// nvn_pipeline_graphics.cpp: the async compile worker's queue (the warm-up's jobs wait behind the draws' own).
+void pipeline_submit_low_priority(bool on);
+size_t pipeline_queue_depth();
 bool strip_subgroup_wanted();
 bool strip_subgroup(const std::vector<uint32_t>& in, std::vector<uint32_t>& out);
 // Constant buffer reads with a computed index (c[k][index]) are clamped to the 64 KB a bank can hold, and the

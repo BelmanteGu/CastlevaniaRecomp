@@ -187,6 +187,33 @@ Done:
 * PC, integrated Intel (limits: uniform range 1 GB, subgroup 32 with all operations): modules accepted, scene correct, 60 fps.
 
 Not verified: any Mali, any real Vulkan 1.1 driver (the Redmi's 1.1.128 is the candidate), and the phones with this build.
-Next, in order: precompile the known pipelines on the first start with a progress screen (the manifest holds 330; the A56 log shows
-177 still waiting for shaders), then a BC to ASTC transcode at import for GPUs without BC.
+Next: the pipeline warm-up (section 12), then a BC to ASTC transcode at import for GPUs without BC.
+
+## 12. Pipelines built while the game boots (29/10)
+
+Before: the warm-up (`nvn_pipeline_warm.cpp`) built a manifest entry only once the game had loaded both of its shaders, 3 ms per
+present. Of the 330 pipelines in the bundled manifest the A56 log showed 153 built ahead and 177 "waiting for their shaders": the ones
+of scenes not reached yet, so the first time a scene came in its objects were skipped until the driver finished them.
+
+Now:
+* `shader_prebuild(hash)` (`nvn_shaders.cpp`) makes the `ShaderInfo` from `spirv/<hash>.spv` and results.tsv alone, file and reflection
+  outside the cache lock, flagged `prebuilt` (no `control`, no `constants`: a pipeline needs neither; only compute reads `control` and
+  the manifest holds graphics pipelines). When the game later sets that program, `shader_for` fills `control` and `constants` into the
+  same object, so the pipeline built early is the one its draws find (same pointers in the pipeline key).
+* The warm-up uses it for every shader not yet loaded, so the whole manifest is started from the first frames, while Unity boots and the
+  GPU is idle. An entry whose .spv is missing is dropped for the run (the game reports the shader when it uses it).
+* The async compile worker has two queues: pipelines a draw asks for first, the warm-up's behind them (`pipeline_submit_low_priority`),
+  and the warm-up keeps at most `NX_PIPELINE_WARM_QUEUE` (8) jobs queued (`pipeline_queue_depth`), so a draw's pipeline never waits
+  behind a backlog of 300.
+* Log: `nvn/warm: N of M started ahead (x ms on the replay thread), k still to start, d dropped (no usable .spv)`.
+
+Measured on the PC, integrated Intel, driver pipeline cache off (cold start), same 80 s of the intro:
+| | no warm-up (`NX_PIPELINE_WARM_MS=0`) | warm-up |
+|---|---|---|
+| pipelines compiled inside the frames | 148 (92 in one 60-frame window) | 330 started in the first 3 windows, 123 ms on the replay thread |
+| draws skipped for lack of a pipeline | 132 | 2 |
+Scene identical (same frame dumped), no pipeline rejected or failed. Not measured on a phone: how long the 330 take on a Mali or an
+Adreno 6xx, and what they cost the game's boot there (the worker runs at nice 5 and is one thread).
+A progress screen was left out: the warm-up runs during the boot, which already takes ~25 s, so there is nothing to wait for; a
+progress counter in the launcher would need the native side to report it.
 
