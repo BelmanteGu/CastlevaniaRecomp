@@ -7,7 +7,10 @@
 // can be copied next to the shaders (spirv/) of a phone. Each frame, gpu_present spends up to NX_PIPELINE_WARM_MS
 // (default 3, 0 = off) creating the manifest's entries whose shaders the game has already loaded: the first draw then
 // finds the pipeline in graphics_pipeline's map, and the driver's own cache holds the compiled code for later runs.
-// Entries whose shaders are not loaded yet wait; they are retried as the game loads them.
+// A shader the game has not loaded yet is read from spirv/ on the spot (shader_prebuild, no code block needed), so the
+// whole manifest is built from the first frames, while the game is still booting and the GPU is idle. With the async
+// compile worker the pipelines go into its queue behind any a draw asks for, never more than a few at a time. An entry
+// whose .spv is missing or unreadable is dropped from this run's list (the game reports the shader when it uses it).
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -44,7 +47,7 @@ std::unordered_set<RecordKey, ByteKeyHash> g_seen;
 std::vector<uint32_t> g_pending;  // indices into g_records not created yet
 size_t g_cursor = 0, g_flushed = 0;
 bool g_loaded = false, g_rewrite = false;
-uint64_t g_warmed = 0, g_warm_ns = 0, g_from_file = 0;
+uint64_t g_warmed = 0, g_warm_ns = 0, g_from_file = 0, g_skipped = 0;
 
 std::string path() { return plat::data_root() + "/pipelines.manifest"; }
 
@@ -124,14 +127,29 @@ void pipeline_warm_step() {
     ReplayPhase phase_scope("pipeline warm-up");
     const uint64_t t0 = plat::monotonic_ns();
     size_t scanned = 0;
+    // At most this many warm-up pipelines waiting for the compile worker (NX_PIPELINE_WARM_QUEUE; async compile only).
+    static const size_t max_queued = [] {
+        const char* e = std::getenv("NX_PIPELINE_WARM_QUEUE");
+        return size_t(e ? std::max(1, std::atoi(e)) : 8);
+    }();
+    const bool async = async_pipelines();
     while (!g_pending.empty() && scanned < 512 && plat::monotonic_ns() - t0 < budget_ns) {
+        if (async && pipeline_queue_depth() >= max_queued) break;
         if (g_cursor >= g_pending.size()) g_cursor = 0;
         scanned++;
         const Record& r = g_records[g_pending[g_cursor]];
-        const ShaderInfo* vs = r.vs[0] ? shader_by_hash(hash_of(r.vs)) : nullptr;
-        const ShaderInfo* fs = r.fs[0] ? shader_by_hash(hash_of(r.fs)) : nullptr;
-        if ((r.vs[0] && !vs) || (r.fs[0] && !fs) || !vs) {  // a shader not loaded yet (a record with no vertex stage is stale)
-            g_cursor++;
+        auto shader = [](const char (&h)[kHash]) -> const ShaderInfo* {
+            if (!h[0]) return nullptr;
+            const std::string name = hash_of(h);
+            const ShaderInfo* s = shader_by_hash(name);
+            return s ? s : shader_prebuild(name);
+        };
+        const ShaderInfo* vs = shader(r.vs);
+        const ShaderInfo* fs = shader(r.fs);
+        if ((r.vs[0] && !vs) || (r.fs[0] && !fs) || !vs) {  // no usable .spv (or a record with no vertex stage): stale
+            g_skipped++;
+            g_pending[g_cursor] = g_pending.back();
+            g_pending.pop_back();
             continue;
         }
         PipelineKey key;
@@ -139,7 +157,9 @@ void pipeline_warm_step() {
         key.vs = vs, key.fs = fs;
         std::vector<const ShaderInfo*> stages{vs};
         if (fs) stages.push_back(fs);
+        if (async) pipeline_submit_low_priority(true);  // behind the pipelines draws ask for
         graphics_pipeline(key, program_layout(stages));
+        if (async) pipeline_submit_low_priority(false);
         g_warmed++;
         g_pending[g_cursor] = g_pending.back();  // swap-remove: the cursor now points at an unseen entry
         g_pending.pop_back();
@@ -149,8 +169,9 @@ void pipeline_warm_step() {
 
 void pipeline_warm_log() {
     if (!g_from_file) return;
-    log("nvn/warm: %llu created ahead (%.1f ms), %zu waiting for their shaders, %zu in the manifest",
-        (unsigned long long)g_warmed, double(g_warm_ns) / 1e6, g_pending.size(), g_records.size());
+    log("nvn/warm: %llu of %llu started ahead (%.1f ms on the replay thread), %zu still to start, %llu dropped (no usable .spv)",
+        (unsigned long long)g_warmed, (unsigned long long)g_from_file, double(g_warm_ns) / 1e6, g_pending.size(),
+        (unsigned long long)g_skipped);
 }
 
 }  // namespace nx::nvn

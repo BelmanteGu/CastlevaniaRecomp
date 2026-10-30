@@ -71,7 +71,9 @@ struct PipeJob {
 
 std::mutex g_mu;
 std::condition_variable g_cv;
-std::deque<std::shared_ptr<PipeJob>> g_queue;      // waiting for a worker
+std::deque<std::shared_ptr<PipeJob>> g_queue;      // waiting for a worker: pipelines a draw asked for
+std::deque<std::shared_ptr<PipeJob>> g_low;        // waiting for a worker: the warm-up's (after every draw's, nvn_pipeline_warm.cpp)
+bool g_low_submit = false;                          // set by the warm-up around its graphics_pipeline calls (replay thread)
 std::vector<std::shared_ptr<PipeJob>> g_done;      // built, not yet taken by the replay thread
 std::unordered_map<JobKey, std::shared_ptr<PipeJob>, ByteKeyHash> g_pending;  // replay thread only: queued or building
 bool g_started = false;
@@ -178,9 +180,10 @@ void worker(unsigned index) {
         std::shared_ptr<PipeJob> job;
         {
             std::unique_lock lk(g_mu);
-            g_cv.wait(lk, [] { return !g_queue.empty(); });
-            job = std::move(g_queue.front());
-            g_queue.pop_front();
+            g_cv.wait(lk, [] { return !g_queue.empty() || !g_low.empty(); });
+            auto& from = !g_queue.empty() ? g_queue : g_low;  // a draw's pipeline before any warm-up one
+            job = std::move(from.front());
+            from.pop_front();
         }
         const uint64_t t0 = plat::monotonic_ns();
         journal_begin(int(index), job->sid, job->vs_hash, job->fs_hash);
@@ -212,7 +215,7 @@ void async_submit(const std::shared_ptr<PipeJob>& job) {
     g_pending[job->k] = job;
     {
         std::lock_guard lk(g_mu);
-        g_queue.push_back(job);
+        (g_low_submit ? g_low : g_queue).push_back(job);
     }
     g_cv.notify_one();
 }
@@ -244,6 +247,14 @@ void async_collect(Store store) {
 }
 
 }  // namespace
+
+// The warm-up's queue (nvn_pipeline_warm.cpp): its pipelines go behind any a draw asks for, and it submits no more than
+// a few at a time so a draw's pipeline never waits behind a long backlog.
+void pipeline_submit_low_priority(bool on) { g_low_submit = on; }
+size_t pipeline_queue_depth() {
+    std::lock_guard lk(g_mu);
+    return g_queue.size() + g_low.size();
+}
 
 bool async_pipelines() {
     static const bool on = [] {
