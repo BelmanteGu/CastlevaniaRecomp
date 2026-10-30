@@ -12,6 +12,7 @@
 
 #include <nx/game.h>
 
+#include "nvn_astc.h"
 #include "nvn_pipeline.h"
 #include "platform.h"
 #include "phase.h"
@@ -321,6 +322,8 @@ void apply_texel_writes(VkCommandBuffer cb, Texture& t, GpuImage& img) {
     }
     if (writes.empty()) return;
     img.texels = true;
+    static const bool no_decode = std::getenv("NX_NO_TEXEL_DECODE") != nullptr;
+    const bool bc_dec = !no_decode && bc_host_decode(t.format), astc_dec = !no_decode && !bc_dec && astc_decoded(t.format);
     VkImageLayout back = img.layout;
     transition(cb, img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
     // The image may have just been filled from guest memory (upload_texture) and the writes below go over the same
@@ -350,7 +353,35 @@ void apply_texel_writes(VkCommandBuffer cb, Texture& t, GpuImage& img) {
                     (unsigned long long)w.size, img.width, img.height, w.source[0], w.source[1], w.source[2], w.source[3],
                     w.source[w.size / 2], w.source[w.size / 2 + 1], w.source[w.size * 3 / 4]);
         }
-        Upload u = w.source ? upload(w.source, w.size, 16) : upload(w.data.data(), w.data.size(), 16);
+        const uint8_t* src = w.source ? w.source : w.data.data();
+        const uint64_t src_size = w.source ? w.size : w.data.size();
+        Upload u;
+        if (bc_dec || astc_dec) {
+            // The region's data are compressed blocks (rows of whole blocks), but this image holds the decoded texels
+            // (no BC / no ASTC on the device): copying the blocks as texels left noise and vertical stripes in every
+            // texture the game fills by texel writes (the title's trellis, the HUD, the bats on the Xclipse 920).
+            // NX_NO_TEXEL_DECODE=1: as before.
+            uint32_t bw = 1, bh = 1, block_bytes = 16;
+            format_block(t.format, bw, bh, block_bytes);
+            const uint64_t need = uint64_t((w.w + bw - 1) / bw) * ((w.h + bh - 1) / bh) * block_bytes * w.d;
+            const uint32_t tb = bc_dec ? bc_decoded_bytes(t.format) : 4;
+            const uint64_t out_size = uint64_t(w.w) * w.h * w.d * tb;
+            if (src_size < need || !out_size) {
+                static int logged = 0;
+                if (logged++ < 5) log("nvn/vk: texel write of %u x %u into a decoded %s texture: %llu bytes, %llu needed: skipped",
+                                      w.w, w.h, bc_dec ? "BC" : "ASTC", (unsigned long long)src_size, (unsigned long long)need);
+                continue;
+            }
+            u = out_size >= (4u << 20) ? staging_alloc(out_size) : upload_alloc(out_size, 16);
+            if (bc_dec) bc_decode(t.format, src, w.w, w.h, w.d, u.ptr);
+            else astc_decode_image(src, w.w, w.h, w.d, bw, bh, t.format >= 0x87, u.ptr);
+            static uint64_t decoded = 0;
+            if (++decoded == 1 || decoded % 500 == 0)
+                log("nvn/vk: %llu texel writes into decoded %s textures converted (last %ux%u at %u,%u of %ux%u)",
+                    (unsigned long long)decoded, bc_dec ? "BC" : "ASTC", w.w, w.h, w.x, w.y, t.width, t.height);
+        } else {
+            u = w.source ? upload(w.source, w.size, 16) : upload(w.data.data(), w.data.size(), 16);
+        }
         VkBufferImageCopy r{};
         r.bufferOffset = u.offset;
         r.imageSubresource = {img.aspect == (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)

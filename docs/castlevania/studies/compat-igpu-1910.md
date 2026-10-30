@@ -133,7 +133,7 @@ test quarantined an innocent pipeline too (two workers in flight when one died),
 
 * **Green scene on the Galaxy A56 (Xclipse 540)**: fixed, see section 10. Left open there: a band of noisy pixels at the top
   left of the title background (above the cathedral), seen before the fix too; not looked at yet.
-* HUD portrait (top left) is a plain white rectangle on the PC too, and the bats are unverified: see the HUD notes in
+* HUD portrait (top left) was a plain white rectangle on the PC too: section 13 explains the noise on phones; the HUD and the bats are unverified after it, see the HUD notes in
   `PROGRESS.md`.
 
 ## 10. Green scene on the Galaxy A56: a missing write-after-write barrier (20/10)
@@ -216,4 +216,35 @@ Scene identical (same frame dumped), no pipeline rejected or failed. Not measure
 Adreno 6xx, and what they cost the game's boot there (the worker runs at nice 5 and is one thread).
 A progress screen was left out: the warm-up runs during the boot, which already takes ~25 s, so there is nothing to wait for; a
 progress counter in the launcher would need the native side to report it.
+
+## 13. Noise and missing layers on GPUs without BC: texel writes of compressed blocks (30/10)
+
+**Symptom** (Xclipse 920 on the S23 FE, also the A56): the title's trellis behind the moon is a band of coloured noise with vertical
+stripes, the orange cloud layer is missing, the gameplay HUD (portrait card, bars, numbers) is white or noise, the transition bats
+are broken. Everything 2D that streams in; the PC is right.
+
+**How it was found** (the phone only; RenderDoc reboots the A56, and the S23 FE is not ours to risk):
+* Per-draw snapshots (`NX_SNAP_FOLLOW`) put the first noise at the draws that sample two BC3 sRGB 1024x256 textures.
+* `NX_DUMP_TEXTURES` of those images: half right (smooth clouds), half noise, and RGBA8 sRGB: they are BC3 decoded on the CPU,
+  because the Xclipse 920 reports no `textureCompressionBC`. The PC samples BC natively and never takes that path.
+* A temporary dump of the blocks the decoder read and the texels it wrote, decoded again with Pillow: **0% difference over 19
+  textures**: the decoder is exact. A trace of the decoded uploads: 14 in 70 s, all at one frame, the BC3 ones read **empty** and
+  never uploaded again.
+* So the content did not come from guest memory. `write_texels` / `CopyBufferToTexture` keep compressed regions as rows of blocks
+  and `apply_texel_writes` copied them into the image as texels. Native BC takes blocks; this image is RGBA8.
+
+**Not the cause** (each tried on the phone, the picture unchanged): alpha to coverage off, `NX_HLE_LIBC=0`, CPU decode of ASTC and
+BC, `NX_HASH_SMALL` up to 4 MB, and the upload ring (below). The first four are in `NX_*` switches that still exist.
+
+**Fix** (`nvn_pipeline.cpp`, `apply_texel_writes`): when the texture's format is decoded on the host (`bc_host_decode`, or
+`astc_decoded`), the blocks of each write are decoded (`bc_decode`, `astc_decode_image`) into a staging copy and that is copied.
+`NX_NO_TEXEL_DECODE=1`: as before. After it the title is in full on the S23 FE: trellis, clouds, bats. Also a guard when a write
+is shorter than its blocks need (logged, skipped).
+
+Also in this commit, not the cause but a real hazard: the CPU-built uploads (BC decoded, the R8 glyph atlas widened, R11G11B10F
+widened) went into the upload ring whatever their size, where the plain copies of 1 MB or more use a staging buffer so a scene load
+cannot wrap the ring over itself (DEBUG-2 #72). They now follow the same rule (`cpu_built_upload`, `NX_STAGING_RING=1` as before).
+
+**Not verified:** the gameplay HUD and the transition bats after this (the HUD was white on the PC too, so it may have another
+cause); Mali; the A56.
 
