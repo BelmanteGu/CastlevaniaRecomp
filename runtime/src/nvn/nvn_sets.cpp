@@ -487,6 +487,15 @@ void build_sets(VkCommandBuffer cb, const std::vector<const ShaderInfo*>& shader
                 default: info = buffer_of(cb, nullptr, 0x1000, 16, false, false); break;
             }
             VkDescriptorType type = VkDescriptorType(b.type);
+            // The banks are bound 4 KB to 64 KB wide (zero padded, above); a device whose uniform range is smaller
+            // (the spec only promises 16 KB) would get an invalid descriptor. Clamped: reads past it are out of bounds.
+            if (info.range != VK_WHOLE_SIZE) {
+                const DeviceLimits& lim = device_limits();
+                const uint64_t cap = type == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER   ? lim.max_uniform_range
+                                     : type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER ? lim.max_storage_range
+                                                                                 : UINT64_MAX;
+                if (info.range > cap) info.range = cap;
+            }
             if (b.set == 0 && b.binding < 64 && layout.dynamic >> b.binding & 1) {  // the offset goes with the bind
                 d.dynamic |= 1ull << b.binding, d.dynamic_offset[b.binding] = uint32_t(info.offset);
                 info.offset = 0, type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;

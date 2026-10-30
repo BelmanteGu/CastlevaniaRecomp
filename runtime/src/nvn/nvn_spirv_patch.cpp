@@ -435,6 +435,11 @@ std::vector<uint32_t> patched_spirv(const ShaderInfo* s, const uint8_t* kinds, u
         static int logged = 0;
         if (logged++ < 3) log("nvn/vk: shader %s: unused fragment shader interlock declaration removed", s->hash.c_str());
     }
+    if (strip_subgroup_wanted() && strip_subgroup(code, next)) {
+        code.swap(next);
+        static int logged = 0;
+        if (logged++ < 3) log("nvn/vk: shader %s: unused subgroup capabilities removed", s->hash.c_str());
+    }
     return code;
 }
 
