@@ -1,83 +1,101 @@
 package io.github.belmantegu.ds.core;
 
-import java.util.function.BooleanSupplier;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 
-/* loaded from: classes.dex */
+/**
+ * One option of the Options screen, as data (pure Java). A game declares its options with these (and
+ * TabSpec); the generic OptionsEngine and the OptionsPanel draw and drive them. The kind says the
+ * control: a switch (BOOL), a chooser (CHOICE: a fixed list of values, or one the environment supplies),
+ * a slider (RANGE), an action button (ACTION) or a read-only line (INFO). Values are strings in the
+ * ValueStore ("1" / "0" for a switch). Texts are string-resource names (label, sub) looked up by the app.
+ */
 public final class OptionSpec {
-    public final String defaultValue;
-    public final boolean experimental;
-    public final String icon;
-    public final String id;
-    public final Kind kind;
-    public final int max;
-    public final int min;
-    public final boolean restart;
-    public final int step;
-    public final Style style;
-    private final BooleanSupplier visible;
+    /** A value of a chooser and the token that shows it: "@name" (a string resource) or a literal. */
+    public static final class Choice {
+        public final String value, token;
 
-    public enum Kind {
-        TOGGLE,
-        CHOICE,
-        SLIDER,
-        ACTION,
-        INFO
+        public Choice(String value, String token) {
+            this.value = value;
+            this.token = token;
+        }
     }
 
-    public enum Style {
-        AUTO,
-        CARDS,
-        SELECT
+    /** A card of the "cards" control: the icon, the title token and the second line (a token with "@names" allowed). */
+    public static final class Card {
+        public final String icon, sub;
+
+        public Card(String icon, String sub) {
+            this.icon = icon;
+            this.sub = sub;
+        }
     }
 
-    public OptionSpec(String str, Kind kind, Style style, String str2, String str3, boolean z, boolean z2, int i, int i2, int i3, BooleanSupplier booleanSupplier) {
-        this.id = str;
+    public final String key;
+    public final OptionsEngine.Kind kind;
+    public boolean restart, experimental, dynamic;
+    public int min, max, step = 1;
+    public String unit = "", icon = "", def = "", label, sub, when = "", caption = "open", control = "";
+    public List<Choice> choices = Collections.emptyList();
+    public List<Card> cards = Collections.emptyList();
+
+    private OptionSpec(String key, OptionsEngine.Kind kind) {
+        this.key = key;
         this.kind = kind;
-        this.style = style;
-        this.icon = str2;
-        this.defaultValue = str3;
-        this.restart = z;
-        this.experimental = z2;
-        this.min = i;
-        this.max = i2;
-        this.step = i3;
-        this.visible = booleanSupplier;
+        this.label = "opt_" + key;
+        this.sub = "opt_" + key + "_sub";
     }
 
-    public boolean isVisible() {
-        BooleanSupplier booleanSupplier = this.visible;
-        return booleanSupplier == null || booleanSupplier.getAsBoolean();
+    public static OptionSpec bool(String key) { return new OptionSpec(key, OptionsEngine.Kind.BOOL).def("1"); }
+
+    public static OptionSpec choice(String key, Choice... choices) {
+        OptionSpec s = new OptionSpec(key, OptionsEngine.Kind.CHOICE);
+        s.choices = new ArrayList<>(Arrays.asList(choices));
+        if (choices.length > 0) s.def = choices[0].value;
+        return s;
     }
 
-    public static OptionSpec toggle(String str, boolean z) {
-        return new OptionSpec(str, Kind.TOGGLE, Style.AUTO, null, null, z, false, 0, 0, 0, null);
+    public static OptionSpec range(String key, int min, int max, int step, String unit) {
+        OptionSpec s = new OptionSpec(key, OptionsEngine.Kind.RANGE);
+        s.min = min;
+        s.max = max;
+        s.step = step;
+        s.unit = unit;
+        return s;
     }
 
-    public static OptionSpec choice(String str, Style style, boolean z) {
-        return new OptionSpec(str, Kind.CHOICE, style, null, null, z, false, 0, 0, 0, null);
+    public static OptionSpec action(String key, String icon, String caption) {
+        OptionSpec s = new OptionSpec(key, OptionsEngine.Kind.ACTION);
+        s.icon = icon;
+        s.caption = caption;
+        return s;
     }
 
-    public static OptionSpec slider(String str, int i, int i2, int i3) {
-        return new OptionSpec(str, Kind.SLIDER, Style.AUTO, null, null, false, false, i, i2, i3, null);
-    }
+    public static OptionSpec info(String key) { return new OptionSpec(key, OptionsEngine.Kind.INFO); }
 
-    public static OptionSpec action(String str, String str2) {
-        return new OptionSpec(str, Kind.ACTION, Style.AUTO, str2, null, false, false, 0, 0, 0, null);
-    }
+    public static Choice c(String value, String token) { return new Choice(value, token); }
 
-    public static OptionSpec info(String str) {
-        return new OptionSpec(str, Kind.INFO, Style.AUTO, null, null, false, false, 0, 0, 0, null);
-    }
+    public OptionSpec restart() { restart = true; return this; }
 
-    public OptionSpec when(BooleanSupplier booleanSupplier) {
-        return new OptionSpec(this.id, this.kind, this.style, this.icon, this.defaultValue, this.restart, this.experimental, this.min, this.max, this.step, booleanSupplier);
-    }
+    public OptionSpec experimental() { experimental = true; return this; }
 
-    public OptionSpec withDefault(String str) {
-        return new OptionSpec(this.id, this.kind, this.style, this.icon, str, this.restart, this.experimental, this.min, this.max, this.step, this.visible);
-    }
+    /** The visibility flag (OptionsEnv.flag): the row is there only when it is true. "" = always. */
+    public OptionSpec when(String flag) { when = flag; return this; }
 
-    public OptionSpec asExperimental() {
-        return new OptionSpec(this.id, this.kind, this.style, this.icon, this.defaultValue, this.restart, true, this.min, this.max, this.step, this.visible);
-    }
+    public OptionSpec def(String value) { def = value; return this; }
+
+    public OptionSpec icon(String name) { icon = name; return this; }
+
+    /** The string-resource names of the label and the description (default "opt_" + key and "_sub"). */
+    public OptionSpec texts(String labelRes, String subRes) { label = labelRes; sub = subRes; return this; }
+
+    /** The chooser's values come from OptionsEnv.choices(key) (imported drivers). */
+    public OptionSpec dynamic() { dynamic = true; return this; }
+
+    /** Draw the chooser as cards (the profile row): one card per choice with this icon and second line. */
+    public OptionSpec cards(Card... c) { control = "cards"; cards = new ArrayList<>(Arrays.asList(c)); return this; }
+
+    public OptionSpec select() { control = "select"; return this; }
 }

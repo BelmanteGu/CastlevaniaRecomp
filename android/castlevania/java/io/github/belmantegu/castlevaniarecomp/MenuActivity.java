@@ -6,11 +6,11 @@ import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.widget.FrameLayout;
-import io.github.belmantegu.ds.android.Ds;
-import io.github.belmantegu.ds.android.DsKit;
-import io.github.belmantegu.ds.android.MenuSheet;
-import io.github.belmantegu.ds.core.MenuEntry;
-import io.github.belmantegu.ds.core.MenuSheetSpec;
+import io.github.belmantegu.dsold.android.Ds;
+import io.github.belmantegu.dsold.android.DsKit;
+import io.github.belmantegu.dsold.android.MenuSheet;
+import io.github.belmantegu.dsold.core.MenuEntry;
+import io.github.belmantegu.dsold.core.MenuSheetSpec;
 import java.util.ArrayList;
 
 /* loaded from: classes.dex */
@@ -90,12 +90,12 @@ public class MenuActivity extends Activity {
         arrayList.add(new MenuEntry(ACTION_HOME, "back", Lang.s("Back to the home screen", "Voltar à tela inicial")));
         arrayList.add(new MenuEntry(ACTION_CLOSE, "logout", Lang.s("Close the app", "Fechar o aplicativo")));
         MenuSheet menuSheet2 = new MenuSheet(this, this.ds, new MenuSheetSpec(Lang.s("Paused", "Pausado"), "Castlevania: Belmont's Curse", arrayList, Lang.s("Version ", "Versão ") + versionName(), Lang.s("Game paused", "Jogo em pausa")), new MenuSheet.Listener() { // from class: io.github.belmantegu.castlevaniarecomp.MenuActivity.1
-            @Override // io.github.belmantegu.ds.android.MenuSheet.Listener
+            @Override // io.github.belmantegu.dsold.android.MenuSheet.Listener
             public void onEntry(int i) {
                 MenuActivity.this.choose(i);
             }
 
-            @Override // io.github.belmantegu.ds.android.MenuSheet.Listener
+            @Override // io.github.belmantegu.dsold.android.MenuSheet.Listener
             public void onOutside() {
                 MenuActivity.this.finish();
             }

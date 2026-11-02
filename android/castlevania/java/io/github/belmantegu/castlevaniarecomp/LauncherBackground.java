@@ -13,8 +13,8 @@ import android.view.TextureView;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
-import io.github.belmantegu.ds.android.Ds;
-import io.github.belmantegu.ds.android.DsHome;
+import io.github.belmantegu.dsold.android.Ds;
+import io.github.belmantegu.dsold.android.DsHome;
 import java.io.IOException;
 import java.io.InputStream;
 

@@ -1,6 +1,6 @@
 package io.github.belmantegu.logrelay;
 
-import io.github.belmantegu.ds.core.ImageVerifier;
+import io.github.belmantegu.dsold.core.ImageVerifier;
 import java.util.Map;
 
 /* loaded from: classes.dex */

@@ -1,42 +1,37 @@
 package io.github.belmantegu.ds.core;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
-/* loaded from: classes.dex */
+/**
+ * The home screen as data (pure Java): the texts already in the player's language, the logo asset and the
+ * menu items. The generic HomeScreen draws it; the game only declares it and handles the taps.
+ */
 public final class HomeSpec {
-    public final Hint detailsHint;
-    public final String detailsLabel;
-    public final String fallbackTitle;
-    public final List<Hint> hints;
-    public final Hint importHint;
-    public final String importLabel;
-    public final String kicker;
-    public final List<MenuEntry> menu;
-    public final String versionText;
+    /** A menu item: a key the game knows it by, a Lucide icon, its label and an optional small hint (".zip"). */
+    public static final class Item {
+        public final String key, icon, label, hint;
 
-    public static final class Hint {
-        public final String caption;
-        public final int color;
-        public final String letter;
-
-        public Hint(String str, String str2, int i) {
-            this.letter = str;
-            this.caption = str2;
-            this.color = i;
+        public Item(String key, String icon, String label, String hint) {
+            this.key = key;
+            this.icon = icon;
+            this.label = label;
+            this.hint = hint == null ? "" : hint;
         }
     }
 
-    public HomeSpec(String str, String str2, List<MenuEntry> list, List<Hint> list2, Hint hint, Hint hint2, String str3, String str4, String str5) {
-        this.kicker = str;
-        this.fallbackTitle = str2;
-        this.menu = Collections.unmodifiableList(new ArrayList(list));
-        this.hints = Collections.unmodifiableList(new ArrayList(list2));
-        this.importHint = hint;
-        this.detailsHint = hint2;
-        this.importLabel = str3;
-        this.detailsLabel = str4;
-        this.versionText = str5;
+    /** The line on top ("DIABLO III RECOMP"), the subtitle under the logo, the title shown when there is no logo art. */
+    public String kicker = "", subtitle = "", title = "";
+    /** The asset path of the logo bitmap ("launcher/logo.png"); "" for none. */
+    public String logoAsset = "";
+    /** The version line (bottom right), the pad hints' captions and the Details button's. */
+    public String version = "", hintSelect = "", hintBack = "", details = "";
+    /** True: the menu in a column on the right and the logo, the extras and the state on the left (the split layout); false: the menu down the left edge. */
+    public boolean menuRight;
+    public final List<Item> items = new ArrayList<>();
+
+    public HomeSpec item(String key, String icon, String label, String hint) {
+        items.add(new Item(key, icon, label, hint));
+        return this;
     }
 }

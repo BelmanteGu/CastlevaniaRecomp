@@ -1,11 +1,11 @@
 package io.github.belmantegu.castlevaniarecomp;
 
 import io.github.belmantegu.castlevaniarecomp.Props;
-import io.github.belmantegu.ds.android.DsNotice;
-import io.github.belmantegu.ds.core.MiniJson;
-import io.github.belmantegu.ds.core.OptionSpec;
-import io.github.belmantegu.ds.core.OptionsPresenter;
-import io.github.belmantegu.ds.core.TabSpec;
+import io.github.belmantegu.dsold.android.DsNotice;
+import io.github.belmantegu.dsold.core.MiniJson;
+import io.github.belmantegu.dsold.core.OptionSpec;
+import io.github.belmantegu.dsold.core.OptionsPresenter;
+import io.github.belmantegu.dsold.core.TabSpec;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
@@ -50,12 +50,12 @@ public final class OptionsModel implements OptionsPresenter {
         boolean inGame();
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public boolean restartPending() {
         return false;
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public String tabWarning(TabSpec tabSpec) {
         return null;
     }
@@ -190,7 +190,7 @@ public final class OptionsModel implements OptionsPresenter {
         return str.equals("report") || str.equals("reportdel") || str.equals("consent");
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public List<TabSpec> tabs() {
         return Collections.unmodifiableList(this.tabs);
     }
@@ -199,17 +199,17 @@ public final class OptionsModel implements OptionsPresenter {
         return this.tabs.get(this.tab);
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public int tabIndex() {
         return this.tab;
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public int rowIndex() {
         return this.row;
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public boolean focusOnRows() {
         return this.inRows;
     }
@@ -218,7 +218,7 @@ public final class OptionsModel implements OptionsPresenter {
         return this.tabs.get(this.tab).options.get(this.row);
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public OptionSpec lastOption() {
         return this.lastRow;
     }
@@ -227,32 +227,32 @@ public final class OptionsModel implements OptionsPresenter {
         return Props.find(this.props, str);
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public String tabTitle(TabSpec tabSpec) {
         return OptionsText.tabName(tabSpec.id);
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public String tabNote(TabSpec tabSpec) {
         return OptionsText.tabNote(tabSpec.id);
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public String label(OptionSpec optionSpec) {
         return OptionsText.label(optionSpec.id);
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public String description(OptionSpec optionSpec) {
         return OptionsText.sub(optionSpec.id);
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public String onOffText(boolean z) {
         return OptionsText.onOff(z);
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public String versionText() {
         String external = this.env.external("version");
         String s = Lang.s("Version ", "Versão ");
@@ -262,12 +262,12 @@ public final class OptionsModel implements OptionsPresenter {
         return s + external;
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public String[] cardIcons(OptionSpec optionSpec) {
         return new String[0];
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public String[] cardNotes(OptionSpec optionSpec) {
         return new String[0];
     }
@@ -322,18 +322,18 @@ public final class OptionsModel implements OptionsPresenter {
         return false;
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public boolean toggleLike(OptionSpec optionSpec) {
         return optionSpec.kind == OptionSpec.Kind.TOGGLE;
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public boolean toggleOn(OptionSpec optionSpec) {
         Props.Prop prop = prop(optionSpec.id);
         return prop != null && prop.kind == Props.Kind.TOGGLE && index(prop) == 1;
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public int intValue(OptionSpec optionSpec) {
         ControlLayout layout = this.store.layout();
         String str = optionSpec.id;
@@ -347,7 +347,7 @@ public final class OptionsModel implements OptionsPresenter {
         return 0;
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public boolean setRange(OptionSpec optionSpec, int i) {
         int max = Math.max(optionSpec.min, Math.min(optionSpec.max, Math.round(i / optionSpec.step) * optionSpec.step));
         if (max == intValue(optionSpec)) {
@@ -366,7 +366,7 @@ public final class OptionsModel implements OptionsPresenter {
         return true;
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public List<String> choiceNames(OptionSpec optionSpec) {
         ArrayList arrayList = new ArrayList();
         Props.Prop prop = prop(optionSpec.id);
@@ -378,7 +378,7 @@ public final class OptionsModel implements OptionsPresenter {
         return arrayList;
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public int choiceIndex(OptionSpec optionSpec) {
         Props.Prop prop = prop(optionSpec.id);
         if (prop == null || optionSpec.kind != OptionSpec.Kind.CHOICE) {
@@ -387,13 +387,13 @@ public final class OptionsModel implements OptionsPresenter {
         return index(prop);
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public boolean setChoice(OptionSpec optionSpec, int i) {
         Props.Prop prop = prop(optionSpec.id);
         return prop != null && optionSpec.kind == OptionSpec.Kind.CHOICE && write(prop, i);
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public String valueText(OptionSpec optionSpec) {
         Props.Prop prop = prop(optionSpec.id);
         int i = AnonymousClass1.$SwitchMap$io$github$belmantegu$ds$core$OptionSpec$Kind[optionSpec.kind.ordinal()];
@@ -416,7 +416,7 @@ public final class OptionsModel implements OptionsPresenter {
         return (external2 == null || external2.isEmpty()) ? (prop != null || optionSpec.id.equals("reset")) ? OptionsText.actionCaption(optionSpec.id) : "" : external2;
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public boolean disabled(OptionSpec optionSpec) {
         if (optionSpec.kind == OptionSpec.Kind.INFO) {
             return true;
@@ -482,13 +482,13 @@ public final class OptionsModel implements OptionsPresenter {
         }
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public void selectTab(int i) {
         this.tab = Math.max(0, Math.min(this.tabs.size() - 1, i));
         this.row = 0;
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public void selectRow(int i, int i2) {
         selectTab(i);
         this.row = Math.max(0, Math.min(this.tabs.get(this.tab).options.size() - 1, i2));
@@ -504,7 +504,7 @@ public final class OptionsModel implements OptionsPresenter {
 
     // A controller / keyboard on the Options screen (touch goes through the rows' own listeners). The decompiled body
     // had lost its outcomes (every key returned MOVED: A did nothing on a row, B never closed the screen).
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public OptionsPresenter.Outcome nav(OptionsPresenter.Nav nav) {
         this.lastRow = null;
         int size = this.tabs.get(this.tab).options.size();
@@ -642,7 +642,7 @@ public final class OptionsModel implements OptionsPresenter {
         }
     }
 
-    @Override // io.github.belmantegu.ds.core.OptionsPresenter
+    @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public OptionsPresenter.Outcome stepSelected(int i) {
         OptionSpec selectedRow = selectedRow();
         this.lastRow = selectedRow;

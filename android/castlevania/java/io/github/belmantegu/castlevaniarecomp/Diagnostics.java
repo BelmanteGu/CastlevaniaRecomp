@@ -11,7 +11,7 @@ import android.os.Process;
 import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.WindowManager;
-import io.github.belmantegu.ds.core.ImageVerifier;
+import io.github.belmantegu.dsold.core.ImageVerifier;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;

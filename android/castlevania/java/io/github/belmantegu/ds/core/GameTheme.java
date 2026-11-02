@@ -1,92 +1,131 @@
 package io.github.belmantegu.ds.core;
 
-/* loaded from: classes.dex */
+/**
+ * The design system's tokens for one game (pure Java, no android imports, tested on the JVM by
+ * GameThemeTest). The structure of the Options screen is the same in every port (Ds* components); a game
+ * only changes this block: colours, corner radii and the title style. Radii are in layout units, 1 unit
+ * = 1% of the screen width (the reference page's "cqw"), so a rounded corner scales with the screen.
+ * Colours are ARGB. See documentation/guides/DESIGN_SYSTEM.md.
+ */
 public final class GameTheme {
-    public static final int BAD = -42428;
-    public static final int BLACK = -16777216;
-    public static final int CAUTION = -12242;
-    public static final int OK = -8462230;
-    public static final int PAD_A = -13722049;
-    public static final int PAD_B = -4049621;
-    public static final int PAD_X = -13668389;
-    public static final int PAD_Y = -4617710;
-    public static final int PRESS_ADD = 4730880;
-    public static final float S1 = 0.5f;
-    public static final float S2 = 1.0f;
-    public static final float S3 = 1.5f;
-    public static final float S4 = 2.5f;
-    public static final float S5 = 4.0f;
-    public static final int WHITE = -1;
-    public final int accent;
-    public final int accentFg;
-    public final int bg;
-    public final String brand;
-    public final String brandShort;
-    public final int danger;
-    public final int dim;
-    public final int fg;
-    public final int focus;
-    public final int glow;
-    public final String id;
-    public final int line;
-    public final float rLg;
-    public final float rMd;
-    public final float rSm;
-    public final int[] sel;
-    public final int selFg;
-    public final int side;
-    public final int surface;
-    public final int surface2;
-    public final String titleFont;
+    /**
+     * The radius rule (three values per theme): sm for badges, chips, small inputs and a control's inner
+     * segments; md for buttons, rows, menu items, cards and notices; lg for dialogs, sheets and panels.
+     * A button size maps to it here: S is sm, M and L are md.
+     */
+    public float radius(DsMetrics.Size size) {
+        return size == DsMetrics.S ? rSm : rMd;
+    }
+
+    /** Overlays and marks that are the same in every game (translucent blacks and whites, the FPS dot colours). */
+    public static final int SCRIM = 0x73000000, SCRIM_DEEP = 0xD0000000, SHADE = 0x80000000, TRACK = 0x66000000, TEXT_SHADOW = 0xAA000000,
+            PAD_A = 0xFF3E9A3A, PAD_B = 0xFFC8321E, WHITE = 0xFFFFFFFF, GLINT = 0x38FFFFFF, PRESS = 0x22FFFFFF, CAUTION = 0xFFFFD34D, CRITICAL = 0xFFFF5A5F;
+    public final String id, brand;
+    /** Screen, side column, card / control fill, selected / raised fill, hairline between rows. */
+    public final int bg, side, surface, surface2, line;
+    /** Text, secondary text, the one live colour (selected tab, switch, slider, selected segment) and the text on it. */
+    public final int fg, dim, accent, accentFg;
+    /** The pad / keyboard focus ring, a notice (restart badge, warnings) and a risky option. */
+    public final int focus, warn, danger;
+    /** Corner radii (small, medium, large) in layout units. */
+    public final float rSm, rMd, rLg;
+    /** The selected menu item's gradient (left, middle, right), the bar at its left edge (0 = none) and the ready colour. */
+    public final int selA, selB, selC, bar, ok;
+    /** The title and brand are set in capitals with this letter spacing (em). */
+    public final boolean upperTitle;
     public final float titleSpacing;
-    public final String uiFont;
-    public final boolean upperTitles;
-    public final int warn;
 
-    public GameTheme(String str, String str2, String str3, int i, int i2, int i3, int i4, int i5, int i6, int i7, int i8, int i9, int i10, int i11, int i12, int[] iArr, int i13, int i14, float f, float f2, float f3, String str4, String str5, boolean z, float f4) {
-        this.id = str;
-        this.brand = str2;
-        this.brandShort = str3;
-        this.bg = i;
-        this.side = i2;
-        this.surface = i3;
-        this.surface2 = i4;
-        this.line = i5;
-        this.fg = i6;
-        this.dim = i7;
-        this.accent = i8;
-        this.accentFg = i9;
-        this.focus = i10;
-        this.warn = i11;
-        this.danger = i12;
-        this.sel = iArr;
-        this.selFg = i13;
-        this.glow = i14;
-        this.rSm = f;
-        this.rMd = f2;
-        this.rLg = f3;
-        this.titleFont = str4;
-        this.uiFont = str5;
-        this.upperTitles = z;
-        this.titleSpacing = f4;
+    GameTheme(String id, String brand, int bg, int side, int surface, int surface2, int line, int fg, int dim,
+                      int accent, int accentFg, int focus, int warn, int danger, float rSm, float rMd, float rLg,
+                      boolean upperTitle, float titleSpacing, int selA, int selB, int selC, int bar, int ok) {
+        this.id = id;
+        this.brand = brand;
+        this.bg = bg;
+        this.side = side;
+        this.surface = surface;
+        this.surface2 = surface2;
+        this.line = line;
+        this.fg = fg;
+        this.dim = dim;
+        this.accent = accent;
+        this.accentFg = accentFg;
+        this.focus = focus;
+        this.warn = warn;
+        this.danger = danger;
+        this.rSm = rSm;
+        this.rMd = rMd;
+        this.rLg = rLg;
+        this.upperTitle = upperTitle;
+        this.titleSpacing = titleSpacing;
+        this.selA = selA;
+        this.selB = selB;
+        this.selC = selC;
+        this.bar = bar;
+        this.ok = ok;
     }
 
-    public static int withAlpha(int i, float f) {
-        return (i & 16777215) | (Math.round(f * 255.0f) << 24);
-    }
+    /** Marvel vs. Capcom 3: warm black and red, nearly square corners, Anton titles. */
+    private static final GameTheme DMC = new GameTheme("dmc", "Projeto Belmante",
+            0xFF0C0A0B, 0xFF120E10, 0xFF1B1517, 0xFF271C1F, 0xFF2C2124,
+            0xFFF3EEEE, 0xFF9B8F91, 0xFFE0262F, 0xFFFFFFFF,
+            0xFF5AA7FF, 0xFFFF9A3C, 0xFFFF6A4C, .25f, .5f, .8f, true, .04f,
+            0xFF8E1018, 0xFFE0262F, 0xFFB3171F, 0xFF5AA7FF, 0xFF6BD68A);
 
-    public static double contrast(int i, int i2) {
-        double luminance = luminance(i);
-        double luminance2 = luminance(i2);
-        return (Math.max(luminance, luminance2) + 0.05d) / (Math.min(luminance, luminance2) + 0.05d);
-    }
+    /** Ultra Street Fighter IV: graphite and orange, medium corners, Bebas Neue titles. */
+    private static final GameTheme STREET = new GameTheme("street", "Ultra Street Fighter IV",
+            0xFF0E0E11, 0xFF131317, 0xFF1C1C22, 0xFF2A2A32, 0xFF2B2B33,
+            0xFFF6F3EE, 0xFFA5A1A0, 0xFFFF9F1A, 0xFF1A0D00,
+            0xFFFFE27A, 0xFFFF7A3C, 0xFFFF5A3C, .5f, .9f, 1.3f, true, .05f,
+            0xFFFF5A00, 0xFFFF9F1A, 0xFFFFC24D, 0, 0xFF7EE06A);
 
-    private static double luminance(int i) {
-        return (lin((i >> 16) & 255) * 0.2126d) + (lin((i >> 8) & 255) * 0.7152d) + (lin(i & 255) * 0.0722d);
-    }
+    /** Rayman Origins: night blue and gold, very round corners, Baloo 2 titles in mixed case. */
+    private static final GameTheme RAYMAN = new GameTheme("rayman", "Rayman Origins",
+            0xFF0D1118, 0xFF111722, 0xFF182130, 0xFF233044, 0xFF26324A,
+            0xFFF2F6FF, 0xFF93A1BA, 0xFFFFC83D, 0xFF2A1D00,
+            0xFF7CC4FF, 0xFFFF8A5B, 0xFFFF6A4C, .8f, 1.4f, 2.2f, false, 0f,
+            0xFFFF3D8B, 0xFFFF9A1F, 0xFFFFD02E, 0, 0xFF6FF0A8);
 
-    private static double lin(int i) {
-        double d = i / 255.0d;
-        return d <= 0.03928d ? d / 12.92d : Math.pow((d + 0.055d) / 1.055d, 2.4d);
+    /**
+     * Diablo III: Reaper of Souls: the native title screen's teal-black ground, ice-teal for focus and the
+     * ready state, the logo's pale gold for the selected item and the accent, ember and Blizzard red for
+     * notices and risks. Corner radii and title spacing are the DMC family's (DMC above): the home and the
+     * options keep the same metrics as the MVC3 / DMC ports, only the colours change.
+     */
+    private static final GameTheme DIABLO = new GameTheme("diablo", "Diablo III",
+            0xFF061613, 0xFF091D1A, 0xFF0F2522, 0xFF183533, 0xFF21403C,
+            0xFFE9FAFA, 0xFF8FB3B1, 0xFFF3E6D0, 0xFF061613,
+            0xFF4CFDFE, 0xFFE8A54A, 0xFFFF6A55, .25f, .5f, .8f, true, .04f,
+            0xFFC9B48C, 0xFFF3E6D0, 0xFFE6D3AE, 0xFF4CFDFE, 0xFF4CFDFE);
+
+    /**
+     * Castlevania: Belmont's Curse: the launcher's night palette with the blue swapped for blood red (wine panels, crimson
+     * selection), blood red for the accent (white text on it, also on the selected item) and the old gold for the focus ring and the selection bar. Corner radii and title spacing are the family's.
+     */
+    private static final GameTheme CASTLEVANIA = new GameTheme("castlevania", "Castlevania",
+            0xFF0F0809, 0xFF150B0D, 0xFF1F1013, 0xFF34171C, 0xFF3F1D23,
+            0xFFF7F0EE, 0xFFC2A5A8, 0xFFD12B3A, 0xFFFFFFFF,
+            0xFFF2CF6A, 0xFFFFA24D, 0xFFFF6B6B, .25f, .5f, .8f, true, .04f,
+            0xFF4A0E16, 0xFF8C1B26, 0xFFB3252F, 0xFFF2CF6A, 0xFF6BD68A);
+
+    /** Castlevania's theme: the look of this port. */
+    public static GameTheme castlevania() { return CASTLEVANIA; }
+
+    /** The DMC family's original theme (Marvel vs. Capcom 3's red and black). */
+    public static GameTheme dmc() { return DMC; }
+
+    /** Diablo III's theme: the look of this port. */
+    public static GameTheme diablo() { return DIABLO; }
+
+    /** Ultra Street Fighter IV's theme. */
+    public static GameTheme street() { return STREET; }
+
+    /** Rayman Origins' theme. */
+    public static GameTheme rayman() { return RAYMAN; }
+
+    public static final GameTheme[] ALL = {DMC, STREET, RAYMAN, DIABLO};
+
+    public static GameTheme byId(String id) {
+        for (GameTheme t : ALL) if (t.id.equals(id)) return t;
+        return DMC;
     }
 }

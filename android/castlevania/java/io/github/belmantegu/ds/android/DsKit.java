@@ -1,152 +1,96 @@
 package io.github.belmantegu.ds.android;
 
+import io.github.belmantegu.ds.core.*;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
-import android.util.DisplayMetrics;
+import android.util.TypedValue;
 import android.widget.TextView;
-import io.github.belmantegu.ds.core.DsSize;
-import io.github.belmantegu.ds.core.GameTheme;
-import java.util.Locale;
 
-/* loaded from: classes.dex */
+/**
+ * What every design-system component shares: the game's tokens (GameTheme), the layout unit `u`
+ * (1% of the 100-unit page, the reference page's "cqw": min(width / 100, height / 46.15) of the safe area), the two typefaces and a few drawing helpers.
+ * One instance per screen; the components keep a reference and read sizes through cq() / touch().
+ */
 public final class DsKit {
+    /** The platform's smallest touch target, in dp. */
+    public static final int TOUCH_DP = DsMetrics.TOUCH_DP;
+
     public final Context context;
-    public final float cq;
-    public final float density;
-    public final GameTheme theme;
-    public final Typeface title;
-    public final Typeface ui;
+    public final GameTheme t;
+    public final float u, density;
+    /** Pixels from each window edge to the stage (HomeUi.gap); zero when the kit was not made from a HomeUi. */
+    public final android.graphics.Rect gap = new android.graphics.Rect();
+    public final Typeface title, body;
+    private final RectF box = new RectF();
 
-    public DsKit(Context context, GameTheme gameTheme) {
+    public DsKit(Context context, GameTheme theme, float unit, Typeface title, Typeface body) {
         this.context = context;
-        this.theme = gameTheme;
-        DisplayMetrics displayMetrics = context.getResources().getDisplayMetrics();
-        this.cq = Math.min(Math.max(displayMetrics.widthPixels, displayMetrics.heightPixels) / 100.0f, ((Math.min(displayMetrics.widthPixels, displayMetrics.heightPixels) * 19.5f) / 9.0f) / 100.0f);
-        this.density = displayMetrics.density;
-        this.title = font(gameTheme.titleFont, Typeface.DEFAULT_BOLD);
-        this.ui = font(gameTheme.uiFont, Typeface.DEFAULT);
+        this.t = theme;
+        this.u = unit;
+        this.title = title;
+        this.body = body;
+        this.density = context.getResources().getDisplayMetrics().density;
     }
 
-    private Typeface font(String str, Typeface typeface) {
-        int identifier = resId(this.context, str, "font");
-        if (identifier != 0) {
-            try {
-                return this.context.getResources().getFont(identifier);
-            } catch (RuntimeException unused) {
-            }
-        }
-        return typeface;
+    /** The kit of a screen: the theme, unit and typefaces its HomeUi carries. */
+    public static DsKit of(HomeUi ui) {
+        DsKit k = new DsKit(ui.activity, ui.theme, ui.u, ui.display, ui.ui);
+        k.gap.set(ui.gap);
+        return k;
     }
 
-    /**
-     * A resource of this APK by name. The build renames the application id (io.github.belmantegu.castlevaniarecomp.full,
-     * tools/build_castlevania_apk.sh --rename-manifest-package) but the resource table keeps the manifest's package
-     * (io.github.belmantegu.castlevaniarecomp), and getIdentifier matches on the table's name: with getPackageName() every
-     * lookup returned 0 (no Lucide icons, the Anton/Barlow fonts replaced by the wider system ones). The table's own name
-     * comes from a resource we know is ours (the launcher icon); getPackageName() stays the fallback.
-     */
-    public static int resId(Context context, String name, String type) {
-        android.content.res.Resources res = context.getResources();
-        String pkg = null;
-        int known = context.getApplicationInfo().icon;
-        if (known != 0) {
-            try {
-                pkg = res.getResourcePackageName(known);
-            } catch (android.content.res.Resources.NotFoundException ignored) {
-            }
-        }
-        int id = pkg != null ? res.getIdentifier(name, type, pkg) : 0;
-        return id != 0 ? id : res.getIdentifier(name, type, context.getPackageName());
+    /** Layout units to pixels. */
+    public float cq(float units) { return units * u; }
+
+    /** A size in layout units, but never under 48 dp (a touch target). */
+    public int touch(float units) { return Math.max(Math.round(units * u), Math.round(TOUCH_DP * density)); }
+
+    /** A rounded rectangle of radius `r` layout units, clamped to a pill. */
+    public void rect(Canvas c, float l, float tp, float r, float b, float radiusUnits, Paint p) {
+        float rad = Math.min(cq(radiusUnits), Math.min(r - l, b - tp) / 2f);
+        box.set(l, tp, r, b);
+        c.drawRoundRect(box, rad, rad, p);
     }
 
-    public int px(float f) {
-        return Math.round(f * this.cq);
+    /** y of the baseline that centres the text in `p` on `cy`. */
+    public static float baseline(Paint p, float cy) {
+        return cy - (p.descent() + p.ascent()) / 2f;
     }
 
-    public int dp(float f) {
-        return Math.round(f * this.density);
+    /** A text paint: face, size in layout units, colour. */
+    public Paint text(Paint p, Typeface face, float sizeUnits, int color) {
+        p.setStyle(Paint.Style.FILL);
+        p.setTypeface(face);
+        p.setTextSize(cq(sizeUnits));
+        p.setColor(color);
+        return p;
     }
 
-    public int touch() {
-        return Math.max(px(5.2f), dp(48.0f));
+    /** A TextView in the body face (no font padding, so the line boxes match the reference). */
+    public TextView label(String s, float sizeUnits, int color) {
+        TextView v = new TextView(context);
+        v.setText(s);
+        v.setTextSize(TypedValue.COMPLEX_UNIT_PX, cq(sizeUnits));
+        v.setTextColor(color);
+        v.setTypeface(body);
+        v.setIncludeFontPadding(false);
+        return v;
     }
 
-    public int hit(DsSize dsSize) {
-        return Math.max(px(dsSize.h), dp(48.0f));
+    /** A title-face TextView: capitals and letter spacing as the theme says. */
+    public TextView titleLabel(String s, float sizeUnits, int color) {
+        TextView v = label(t.upperTitle ? s.toUpperCase(java.util.Locale.ROOT) : s, sizeUnits, color);
+        v.setTypeface(title);
+        v.setLetterSpacing(t.titleSpacing);
+        return v;
     }
 
-    public float radius(DsSize dsSize) {
-        return px(dsSize.radius == 0 ? this.theme.rSm : this.theme.rMd);
-    }
-
-    public int sp(float f) {
-        return px(f);
-    }
-
-    public GradientDrawable rounded(int i, float f) {
-        GradientDrawable gradientDrawable = new GradientDrawable();
-        gradientDrawable.setColor(i);
-        gradientDrawable.setCornerRadius(f * this.cq);
-        return gradientDrawable;
-    }
-
-    public Drawable icon(String str, int i) {
-        Drawable drawable;
-        int identifier = resId(this.context, "ds_ic_" + str, "drawable");
-        if (identifier == 0 || (drawable = this.context.getDrawable(identifier)) == null) {
-            return null;
-        }
-        Drawable mutate = drawable.mutate();
-        mutate.setTint(i);
-        return mutate;
-    }
-
-    public boolean drawIcon(Canvas canvas, String str, int i, float f, float f2, float f3) {
-        Drawable icon = icon(str, i);
-        if (icon == null) {
-            return false;
-        }
-        int round = Math.round(f3 / 2.0f);
-        icon.setBounds(Math.round(f) - round, Math.round(f2) - round, Math.round(f) + round, Math.round(f2) + round);
-        icon.draw(canvas);
-        return true;
-    }
-
-    public String caps(String str) {
-        return this.theme.upperTitles ? str.toUpperCase(Locale.ROOT) : str;
-    }
-
-    public Paint textPaint(Typeface typeface, float f, int i) {
-        Paint paint = new Paint(1);
-        paint.setTypeface(typeface);
-        paint.setTextSize(f * this.cq);
-        paint.setColor(i);
-        return paint;
-    }
-
-    public static float baseline(Paint paint, float f) {
-        return f - ((paint.descent() + paint.ascent()) / 2.0f);
-    }
-
-    public static void fit(Paint paint, String str, float f) {
-        float textSize = paint.getTextSize();
-        for (int i = 0; i < 6 && paint.measureText(str) > f; i++) {
-            textSize *= 0.92f;
-            paint.setTextSize(textSize);
-        }
-    }
-
-    public TextView text(String str, float f, int i, Typeface typeface) {
-        TextView textView = new TextView(this.context);
-        textView.setText(str);
-        textView.setTextSize(0, f * this.cq);
-        textView.setTextColor(i);
-        textView.setTypeface(typeface);
-        textView.setIncludeFontPadding(false);
-        return textView;
+    /** `color` with its alpha replaced (a disabled control is drawn at 45%). */
+    public static int alpha(int color, float a) {
+        return ((int) (255 * a) << 24) | ((color << 8) >>> 8);
     }
 }

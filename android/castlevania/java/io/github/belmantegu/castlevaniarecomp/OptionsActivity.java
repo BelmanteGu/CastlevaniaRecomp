@@ -15,13 +15,13 @@ import io.github.belmantegu.castlevaniarecomp.AppFiles;
 import io.github.belmantegu.castlevaniarecomp.FeedbackFlow;
 import io.github.belmantegu.castlevaniarecomp.OptionsModel;
 import io.github.belmantegu.castlevaniarecomp.Props;
-import io.github.belmantegu.ds.android.Ds;
-import io.github.belmantegu.ds.android.DsDialog;
-import io.github.belmantegu.ds.android.DsNotice;
-import io.github.belmantegu.ds.android.DsToast;
-import io.github.belmantegu.ds.android.OptionsScreen;
-import io.github.belmantegu.ds.core.LinksConfig;
-import io.github.belmantegu.ds.core.MiniJson;
+import io.github.belmantegu.dsold.android.Ds;
+import io.github.belmantegu.dsold.android.DsDialog;
+import io.github.belmantegu.dsold.android.DsNotice;
+import io.github.belmantegu.dsold.android.DsToast;
+import io.github.belmantegu.dsold.android.OptionsScreen;
+import io.github.belmantegu.dsold.core.LinksConfig;
+import io.github.belmantegu.dsold.core.MiniJson;
 import io.github.belmantegu.logrelay.LogEnvelope;
 import java.io.File;
 import java.io.IOException;
@@ -166,7 +166,7 @@ public class OptionsActivity extends Activity implements OptionsScreen.Host {
         }
     }
 
-    @Override // io.github.belmantegu.ds.android.OptionsScreen.Host
+    @Override // io.github.belmantegu.dsold.android.OptionsScreen.Host
     public void onChanged(String str) {
         Props.Prop find = Props.find(Props.all(), str);
         if (str.equals("lang")) {
@@ -182,13 +182,13 @@ public class OptionsActivity extends Activity implements OptionsScreen.Host {
         }
     }
 
-    @Override // io.github.belmantegu.ds.android.OptionsScreen.Host
+    @Override // io.github.belmantegu.dsold.android.OptionsScreen.Host
     public void onClosed() {
         finish();
     }
 
     /* JADX WARN: Can't fix incorrect switch cases order, some code will duplicate */
-    @Override // io.github.belmantegu.ds.android.OptionsScreen.Host
+    @Override // io.github.belmantegu.dsold.android.OptionsScreen.Host
     public void onAction(String str) {
         char c;
         str.hashCode();

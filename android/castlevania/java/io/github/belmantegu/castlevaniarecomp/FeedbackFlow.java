@@ -19,13 +19,13 @@ import io.github.belmantegu.castlevaniarecomp.Feedback;
 import io.github.belmantegu.castlevaniarecomp.FeedbackClient;
 import io.github.belmantegu.castlevaniarecomp.FeedbackFlow;
 import io.github.belmantegu.castlevaniarecomp.ReportReceipts;
-import io.github.belmantegu.ds.android.Ds;
-import io.github.belmantegu.ds.android.DsDialog;
-import io.github.belmantegu.ds.android.DsHome;
-import io.github.belmantegu.ds.android.DsKit;
-import io.github.belmantegu.ds.core.DsSize;
-import io.github.belmantegu.ds.core.LinkPolicy;
-import io.github.belmantegu.ds.core.LinksConfig;
+import io.github.belmantegu.dsold.android.Ds;
+import io.github.belmantegu.dsold.android.DsDialog;
+import io.github.belmantegu.dsold.android.DsHome;
+import io.github.belmantegu.dsold.android.DsKit;
+import io.github.belmantegu.dsold.core.DsSize;
+import io.github.belmantegu.dsold.core.LinkPolicy;
+import io.github.belmantegu.dsold.core.LinksConfig;
 import io.github.belmantegu.logrelay.ReportPayload;
 import java.io.File;
 import java.io.IOException;
@@ -173,7 +173,7 @@ final class FeedbackFlow {
         TextView text = kit.text(summaryText(activity, 40), 1.15f, kit.theme.fg, kit.ui);
         text.setTypeface(Typeface.MONOSPACE);
         DsDialog.show(activity, Lang.s("Report", "Relatório"), text, strArr, 0, new DsDialog.Choice() { // from class: io.github.belmantegu.castlevaniarecomp.FeedbackFlow$$ExternalSyntheticLambda0
-            @Override // io.github.belmantegu.ds.android.DsDialog.Choice
+            @Override // io.github.belmantegu.dsold.android.DsDialog.Choice
             public final void picked(int i) {
                 FeedbackFlow.lambda$showSummary$0(activity, done, runnable, available, i);
             }
@@ -211,7 +211,7 @@ final class FeedbackFlow {
             prepare(activity, done);
         } else {
             DsDialog.show(activity, Lang.s("Share a report?", "Enviar um relatório?"), DsDialog.body(activity, consentText()), new String[]{Lang.s("Agree", "Concordo"), Lang.s("Cancel", "Cancelar")}, 0, new DsDialog.Choice() { // from class: io.github.belmantegu.castlevaniarecomp.FeedbackFlow$$ExternalSyntheticLambda3
-                @Override // io.github.belmantegu.ds.android.DsDialog.Choice
+                @Override // io.github.belmantegu.dsold.android.DsDialog.Choice
                 public final void picked(int i) {
                     FeedbackFlow.lambda$start$1(settings, activity, done, i);
                 }
@@ -402,7 +402,7 @@ final class FeedbackFlow {
         text3.setTextIsSelectable(z2);
         linearLayout.addView(text3);
         DsDialog.show(activity, Lang.s("Review the report", "Revise o relatório"), linearLayout, new String[]{Lang.s("Send", "Enviar"), Lang.s("Cancel", "Cancelar")}, 0, new DsDialog.Choice() { // from class: io.github.belmantegu.castlevaniarecomp.FeedbackFlow$$ExternalSyntheticLambda11
-            @Override // io.github.belmantegu.ds.android.DsDialog.Choice
+            @Override // io.github.belmantegu.dsold.android.DsDialog.Choice
             public final void picked(int i7) {
                 FeedbackFlow.lambda$review$5(activity, settings, report, strArr, done, i7);
             }

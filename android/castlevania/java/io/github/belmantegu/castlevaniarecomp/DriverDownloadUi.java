@@ -10,14 +10,14 @@ import android.widget.TextView;
 import io.github.belmantegu.castlevaniarecomp.DriverCatalog;
 import io.github.belmantegu.castlevaniarecomp.DriverProbe;
 import io.github.belmantegu.castlevaniarecomp.DriverStore;
-import io.github.belmantegu.ds.android.Ds;
-import io.github.belmantegu.ds.android.DsDialog;
-import io.github.belmantegu.ds.android.DsHome;
-import io.github.belmantegu.ds.android.DsKit;
-import io.github.belmantegu.ds.android.DsNotice;
-import io.github.belmantegu.ds.android.DsToast;
-import io.github.belmantegu.ds.core.DriverApproval;
-import io.github.belmantegu.ds.core.DsSize;
+import io.github.belmantegu.dsold.android.Ds;
+import io.github.belmantegu.dsold.android.DsDialog;
+import io.github.belmantegu.dsold.android.DsHome;
+import io.github.belmantegu.dsold.android.DsKit;
+import io.github.belmantegu.dsold.android.DsNotice;
+import io.github.belmantegu.dsold.android.DsToast;
+import io.github.belmantegu.dsold.core.DriverApproval;
+import io.github.belmantegu.dsold.core.DsSize;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -196,7 +196,7 @@ final class DriverDownloadUi {
             str = "SHA-256 (" + Lang.s("published by the release", "publicado pela release") + "):\n" + item.digest;
         }
         DsDialog.show(activity, Lang.s("Download this package?", "Baixar este pacote?"), DsDialog.body(activity, facts(item) + "\n" + str + "\n\n" + Lang.s("It is only downloaded now; installing is a separate step.", "Só será baixado agora; instalar é um passo separado.")), new String[]{Lang.s("Download", "Baixar"), Lang.s("Cancel", "Cancelar")}, 0, new DsDialog.Choice() { // from class: io.github.belmantegu.castlevaniarecomp.DriverDownloadUi$$ExternalSyntheticLambda7
-            @Override // io.github.belmantegu.ds.android.DsDialog.Choice
+            @Override // io.github.belmantegu.dsold.android.DsDialog.Choice
             public final void picked(int i) {
                 DriverDownloadUi.lambda$confirmDownload$4(activity, item, runnable, i);
             }
@@ -213,7 +213,7 @@ final class DriverDownloadUi {
         final TextView body = DsDialog.body(activity, Lang.s("Starting…", "Iniciando…"));
         final AtomicBoolean atomicBoolean = new AtomicBoolean();
         final Dialog show = DsDialog.show(activity, Lang.s("Downloading", "Baixando"), body, new String[]{Lang.s("Cancel", "Cancelar")}, 0, new DsDialog.Choice() { // from class: io.github.belmantegu.castlevaniarecomp.DriverDownloadUi$$ExternalSyntheticLambda2
-            @Override // io.github.belmantegu.ds.android.DsDialog.Choice
+            @Override // io.github.belmantegu.dsold.android.DsDialog.Choice
             public final void picked(int i) {
                 atomicBoolean.set(true);
             }
@@ -310,7 +310,7 @@ final class DriverDownloadUi {
         body.setTypeface(Typeface.MONOSPACE);
         linearLayout.addView(body);
         DsDialog.show(activity, 56.0f, downloaded.trust == DriverCatalog.Trust.UNVERIFIED ? "shieldwarn" : "shieldok", Integer.valueOf(DsNotice.color(kit.theme, downloaded.trust != DriverCatalog.Trust.UNVERIFIED ? 1 : 2)), Lang.s("Install this driver?", "Instalar este driver?"), linearLayout, new String[]{Lang.s("Install", "Instalar"), Lang.s("Discard", "Descartar")}, null, downloaded.trust == DriverCatalog.Trust.UNVERIFIED ? 1 : 0, null, new DsDialog.Choice() { // from class: io.github.belmantegu.castlevaniarecomp.DriverDownloadUi$$ExternalSyntheticLambda1
-            @Override // io.github.belmantegu.ds.android.DsDialog.Choice
+            @Override // io.github.belmantegu.dsold.android.DsDialog.Choice
             public final void picked(int i2) {
                 DriverDownloadUi.lambda$review$11(downloaded, activity, item, runnable, i2);
             }
@@ -340,7 +340,7 @@ final class DriverDownloadUi {
             downloaded.file.delete();
         } else if (downloaded.trust == DriverCatalog.Trust.UNVERIFIED) {
             DsDialog.show(activity, Lang.s("Install without verification?", "Instalar sem verificação?"), DsDialog.body(activity, Lang.s("This package has no hash to check. The app still checks what is inside (a 64-bit ARM driver library, no unsafe paths) and tests it in a separate process, but it cannot know who made it.", "Este pacote não tem hash para conferir. O app ainda confere o conteúdo (uma biblioteca de driver ARM de 64 bits, sem caminhos inseguros) e o testa em um processo separado, mas não tem como saber quem o fez.")), new String[]{Lang.s("Install anyway", "Instalar mesmo assim"), Lang.s("Cancel", "Cancelar")}, 1, new DsDialog.Choice() { // from class: io.github.belmantegu.castlevaniarecomp.DriverDownloadUi$$ExternalSyntheticLambda13
-                @Override // io.github.belmantegu.ds.android.DsDialog.Choice
+                @Override // io.github.belmantegu.dsold.android.DsDialog.Choice
                 public final void picked(int i2) {
                     DriverDownloadUi.lambda$review$10(activity, item, downloaded, runnable, i2);
                 }
@@ -423,7 +423,7 @@ final class DriverDownloadUi {
             return;
         }
         DsDialog.show(activity, Lang.s("Use this driver?", "Usar este driver?"), DsDialog.body(activity, info.name + "\n" + str + "\n\n" + Lang.s("The test passed. It takes effect the next time the game starts; the system driver comes back by itself if the game fails twice.", "O teste passou. Vale na próxima vez que o jogo iniciar; o driver do sistema volta sozinho se o jogo falhar duas vezes.")), new String[]{Lang.s("Use it", "Usar"), Lang.s("Keep it unselected", "Manter sem selecionar")}, 0, new DsDialog.Choice() { // from class: io.github.belmantegu.castlevaniarecomp.DriverDownloadUi$$ExternalSyntheticLambda12
-            @Override // io.github.belmantegu.ds.android.DsDialog.Choice
+            @Override // io.github.belmantegu.dsold.android.DsDialog.Choice
             public final void picked(int i) {
                 DriverDownloadUi.lambda$test$14(activity, info, runnable, i);
             }

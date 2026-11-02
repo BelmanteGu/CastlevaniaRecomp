@@ -53,3 +53,11 @@ Dates are 2026. Commit ids are in the `SwitchGamesRecomp` repository, branch `an
 2. A table "what is right vs what is wrong" and one decisive test per hypothesis, written before running.
 3. An emulator with the same data (Eden) as an oracle: diff draw lists, vertices, uniforms, textures.
 4. One study at a time, short reports, documentation per fix.
+
+## 2026-11-01: versão 1.0, bloqueio por assinatura e home no design system compartilhado
+
+- **Versão 1.0** (código 7), APK `Castlevania-1.0-arm64-<variante>.apk`; bloqueio por assinatura: `docs/castlevania/SIGNATURE-BLOCK.md`.
+- **Home na biblioteca compartilhada** (`io.github.belmantegu.ds`, copiada do Diablo3: mesma `HomeScreen`/`HomeUi`/`DsDialog`/`Notice` do Street, Diablo III, CoD2 e Shinobi, layout split-right). O visual do Castlevania é só `GameTheme.castlevania()` (o azul do launcher antigo virou vinho/vermelho; ouro no acento), o `logo.png`, o `background.jpg` e o `ChannelsGroup`/`VideoBackground` do Shinobi. `LauncherActivity` reescrita sobre ela mantendo a lógica (ImportJob, estados, detalhes, driver, assinatura).
+- **O `ds` antigo** (recuperado do launcher original) passou a `io.github.belmantegu.dsold` e segue servindo Opções, Drivers, Feedback e o editor de layout (também recoloridos de azul para vermelho em `CastlevaniaTheme`). Migrar essas telas para o ds novo (OptionsEngine + manifest JSON, como o Street) é o passo seguinte; depois o `dsold` sai.
+- **Build:** o manifesto leva o id do app como `package` (antes só `--rename-manifest-package`), para a tabela de recursos ter o mesmo nome do app: o `DsText` da biblioteca nova busca strings por `getPackageName()`; `R.java` continua no pacote das fontes (`--custom-package`).
+- Verificado no S23 (SM-S911B, sem dados do jogo): home, diálogo de importação e Opções abrem sem erro. Não verificado: estado "Jogo pronto" (com os canais na home), importação real, jogar, S23 FE.

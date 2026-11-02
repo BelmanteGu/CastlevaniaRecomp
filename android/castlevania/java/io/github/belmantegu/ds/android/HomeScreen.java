@@ -1,369 +1,351 @@
 package io.github.belmantegu.ds.android;
 
-import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.LinearGradient;
-import android.graphics.Paint;
-import android.graphics.Shader;
-import android.util.DisplayMetrics;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import io.github.belmantegu.ds.android.DsHome;
-import io.github.belmantegu.ds.android.HomeScreen;
-import io.github.belmantegu.ds.core.DsSize;
+
+import io.github.belmantegu.ds.core.DsMetrics;
 import io.github.belmantegu.ds.core.GameTheme;
 import io.github.belmantegu.ds.core.HomeSpec;
-import io.github.belmantegu.ds.core.MenuEntry;
+
 import java.util.ArrayList;
 import java.util.List;
 
-/* loaded from: classes.dex */
-public final class HomeScreen extends FrameLayout {
-    private final DsNotice card;
-    private ChannelButtons channels;
-    private final DsHome.ActionButton detailsButton;
-    private final View detailsHint;
-    private final DsKit ds;
-    private final DsHome.ActionButton importButton;
-    private final View importHint;
-    private final List<DsHome.MenuItem> items;
-    private final Listener listener;
-    private final TextView metaText;
-    private int pillHeight;
-    private final ProgressLine progress;
-    private int selected;
-    private final HomeSpec spec;
-    private final ImageView stateIcon;
-    private final TextView stateText;
-    private final LinearLayout statusBox;
-
+/**
+ * The home screen's layout in the design system (documentation/guides/DESIGN_SYSTEM.md, "Home"), drawn
+ * from a HomeSpec on the spacing scale and the button sizes (DsMetrics): the brand line and the pad hints
+ * on top, the logo and the subtitle, the menu of L items down the left edge, and to the right of the menu
+ * ONE Notice: the one-line status bar (ready or busy, or a short warning with Details), or, when the game
+ * cannot be played, the state card (title, one line of explanation, a primary action and Details). Never
+ * two at once, and nothing is laid over the menu. The version sits bottom right on a translucent pill.
+ * This class builds and updates views; the state and the actions are the game's.
+ */
+public final class HomeScreen {
+    /** What the screen reports back. */
     public interface Listener {
+        /** A menu item was tapped (its index in the spec). */
+        void onItem(int index);
+
+        /** Details (the notice's button). */
         void onDetails();
 
-        void onImport();
-
-        void onMenu(int i);
+        /** The card's primary action (import the .zip, fix the files). */
+        void onPrimary();
     }
 
-    private static final class ProgressLine extends View {
-        private final DsKit kit;
-        private final Paint paint;
-        private float value;
+    /** The status bar stops short of the version pill: the column's width left of it. */
+    private static final float BAR_MAX_W = 50f;
 
-        ProgressLine(DsKit dsKit) {
-            super(dsKit.context);
-            this.value = -1.0f;
-            this.paint = new Paint(1);
-            this.kit = dsKit;
-            setVisibility(8);
-        }
+    private final HomeUi ui;
+    private final DsKit kit;
+    private final List<HomeItem> items = new ArrayList<>();
+    private final Notice bar, card;
+    private final GhostButton barDetails, cardPrimary, cardDetails;
+    private final LinearLayout.LayoutParams primaryLp, detailsLp;
+    private int selected;
+    private final boolean split;
+    private final Column column;
+    private View extra;
 
-        void set(float f) {
-            this.value = f;
-            setVisibility(f < 0.0f ? 8 : 0);
-            invalidate();
-        }
+    public HomeScreen(HomeUi ui, FrameLayout root, HomeSpec spec, Listener listener) {
+        this.ui = ui;
+        this.kit = DsKit.of(ui);
+        this.split = spec.menuRight;
+        GameTheme t = kit.t;
+        android.content.Context a = ui.activity;
+        // the page's margin: the left edge for the menu layout, all round for the split one
+        final float m = split ? DsMetrics.SPLIT_MARGIN : DsMetrics.MARGIN, corner = split ? DsMetrics.SPLIT_MARGIN : DsMetrics.CORNER;
 
-        @Override // android.view.View
-        protected void onDraw(Canvas canvas) {
-            float height = getHeight();
-            float f = height / 2.0f;
-            this.paint.setColor(this.kit.theme.surface2);
-            canvas.drawRoundRect(0.0f, 0.0f, getWidth(), height, f, f, this.paint);
-            this.paint.setShader(new LinearGradient(0.0f, 0.0f, getWidth(), 0.0f, this.kit.theme.sel, (float[]) null, Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(0.0f, 0.0f, Math.max(height, getWidth() * Math.min(1.0f, this.value)), height, f, f, this.paint);
-            this.paint.setShader(null);
-        }
-    }
+        // Top: the brand line on the left edge, the pad hints on the right edge.
+        TextView kick = ui.text(spec.kicker, DsMetrics.T_BADGE, t.dim, ui.ui);
+        kick.setLetterSpacing(.22f);
+        root.addView(kick, ui.at(m, DsMetrics.LINE_TOP, -2, -2));
+        LinearLayout pads = new LinearLayout(a);
+        pads.addView(ui.padHint("A", spec.hintSelect, GameTheme.PAD_A));
+        pads.addView(ui.padHint("B", spec.hintBack, GameTheme.PAD_B));
+        FrameLayout.LayoutParams padsLp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        padsLp.rightMargin = ui.px(corner);
+        padsLp.topMargin = ui.px(DsMetrics.LINE_TOP);
+        root.addView(pads, padsLp);
 
-    public HomeScreen(Context context, DsKit dsKit, HomeSpec homeSpec, Bitmap bitmap, final Listener listener) {
-        super(context);
-        this.items = new ArrayList();
-        this.ds = dsKit;
-        this.spec = homeSpec;
-        this.listener = listener;
-        GameTheme gameTheme = dsKit.theme;
-        TextView label = DsHome.label(dsKit, homeSpec.kicker, 1.3f, gameTheme.dim, true);
-        label.setLetterSpacing(0.22f);
-        label.setGravity(16);
-        addView(label, at(4.0f, 2.5f, -2.0f, 2.8f));
-        LinearLayout linearLayout = new LinearLayout(context);
-        boolean z = true;
-        for (HomeSpec.Hint hint : homeSpec.hints) {
-            LinearLayout hint2 = DsHome.hint(this.ds, hint.letter, hint.caption, hint.color);
-            if (!z) {
-                hint2.setPadding(this.ds.sp(2.5f), 0, 0, 0);
-            }
-            linearLayout.addView(hint2);
-            z = false;
-        }
-        View optionalHint = optionalHint(homeSpec.importHint);
-        this.importHint = optionalHint;
-        View optionalHint2 = optionalHint(homeSpec.detailsHint);
-        this.detailsHint = optionalHint2;
-        linearLayout.addView(optionalHint);
-        linearLayout.addView(optionalHint2);
-        FrameLayout.LayoutParams layoutParams = new FrameLayout.LayoutParams(-2, this.ds.px(2.8f), 8388661);
-        layoutParams.rightMargin = this.ds.sp(4.0f);
-        layoutParams.topMargin = this.ds.sp(2.5f);
-        addView(linearLayout, layoutParams);
-        int hit = this.ds.hit(DsSize.L);
-        float size = (homeSpec.menu.size() * hit) / this.ds.cq;
-        DisplayMetrics displayMetrics = context.getResources().getDisplayMetrics();
-        float min = Math.min(46.2f, Math.min(displayMetrics.heightPixels, displayMetrics.widthPixels) / this.ds.cq);
-        int max = Math.max(this.ds.px(4.2f), this.ds.dp(36.0f));
-        float f = 6.3f;
-        float max2 = Math.max(5.0f, (((((min - 2.5f) - (max / this.ds.cq)) - 1.5f) - size) - 1.0f) - 6.3f);
-        if (bitmap != null) {
-            float min2 = Math.min(22.0f, (max2 * bitmap.getWidth()) / bitmap.getHeight());
-            float height = (bitmap.getHeight() * min2) / bitmap.getWidth();
-            ImageView imageView = new ImageView(context);
-            imageView.setImageBitmap(bitmap);
-            imageView.setAdjustViewBounds(true);
-            imageView.setScaleType(ImageView.ScaleType.FIT_START);
-            addView(imageView, at(4.0f, 6.3f, min2, height));
-            max2 = height;
+        // The logo (the game's art when packed, else the title) and the subtitle.
+        Bitmap logo = spec.logoAsset.isEmpty() ? null : ui.loadAsset(spec.logoAsset);
+        View logoView;
+        float logoH;
+        if (logo != null) {
+            ImageView img = new ImageView(a);
+            img.setImageBitmap(logo);
+            img.setScaleType(ImageView.ScaleType.FIT_XY);  // the column measures it to the picture's own proportions
+            logoView = img;
+            logoH = DsMetrics.LOGO_W * logo.getHeight() / logo.getWidth();
         } else {
-            DsKit dsKit2 = this.ds;
-            TextView text = dsKit2.text(dsKit2.caps(homeSpec.fallbackTitle), Math.min(5.2f, max2 / 2.1f), gameTheme.fg, this.ds.title);
-            text.setLetterSpacing(gameTheme.titleSpacing);
-            text.setLineSpacing(0.0f, 0.9f);
-            addView(text, at(4.0f, 6.3f, -2.0f, -2.0f));
+            TextView title = kit.titleLabel(spec.title, DsMetrics.T_TITLE, t.fg);
+            title.setLineSpacing(0, .95f);
+            logoView = title;
+            logoH = DsMetrics.LOGO_W / 2f;
         }
-        LinearLayout linearLayout2 = new LinearLayout(context);
-        linearLayout2.setOrientation(1);
-        int i = 0;
-        while (i < homeSpec.menu.size()) {
-            final int idx = i;
-            MenuEntry menuEntry = homeSpec.menu.get(i);
-            DsHome.MenuItem menuItem = new DsHome.MenuItem(this.ds, menuEntry.icon, menuEntry.label, menuEntry.hint, false, false);
-            menuItem.setOnClickListener(new View.OnClickListener() { // from class: io.github.belmantegu.ds.android.HomeScreen$$ExternalSyntheticLambda0
-                @Override // android.view.View.OnClickListener
-                public final void onClick(View view) {
-                    HomeScreen.this.m61lambda$new$0$iogithubbelmantegudsandroidHomeScreen(idx, listener, view);
-                }
-            });
-            linearLayout2.addView(menuItem, new LinearLayout.LayoutParams(-1, hit));
-            this.items.add(menuItem);
-            i++;
-            f = 6.3f;
+        TextView subtitle = ui.text(spec.subtitle, DsMetrics.T_BADGE, t.focus, ui.ui);
+        subtitle.setLetterSpacing(.1f);
+
+        // The menu: L items of one width and height, S1 apart.
+        LinearLayout menu = new LinearLayout(a);
+        menu.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < spec.items.size(); ++i) {
+            HomeSpec.Item it = spec.items.get(i);
+            HomeItem item = new HomeItem(kit, it.icon, it.label, it.hint);
+            if (split) item.plateHeight(DsMetrics.SPLIT_ITEM_H);
+            final int index = i;
+            item.setOnClickListener(v -> { select(index); listener.onItem(index); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            if (i > 0) lp.topMargin = ui.px(DsMetrics.S1);
+            menu.addView(item, lp);
+            items.add(item);
         }
-        addView(linearLayout2, at(4.0f, f + max2 + 1.0f, 26.0f, -2.0f));
-        LinearLayout linearLayout3 = new LinearLayout(context);
-        this.statusBox = linearLayout3;
-        linearLayout3.setOrientation(1);
-        linearLayout3.setBackground(this.ds.rounded(GameTheme.withAlpha(gameTheme.surface, 0.82f), gameTheme.rMd));
-        linearLayout3.setPadding(this.ds.sp(1.5f), this.ds.sp(1.0f), this.ds.sp(1.5f), this.ds.sp(1.0f));
-        linearLayout3.setGravity(16);
-        linearLayout3.setMinimumHeight(max);
-        LinearLayout linearLayout4 = new LinearLayout(context);
-        linearLayout4.setGravity(16);
-        ImageView imageView2 = new ImageView(context);
-        this.stateIcon = imageView2;
-        linearLayout4.addView(imageView2, new LinearLayout.LayoutParams(this.ds.px(2.4f), this.ds.px(2.4f)));
-        TextView label2 = DsHome.label(this.ds, "", 1.5f, gameTheme.fg, true);
-        this.stateText = label2;
-        label2.setPadding(this.ds.sp(0.5f), 0, 0, 0);
-        linearLayout4.addView(label2);
-        TextView label3 = DsHome.label(this.ds, "", 1.5f, gameTheme.dim, false);
-        this.metaText = label3;
-        label3.setPadding(this.ds.sp(1.5f), 0, 0, 0);
-        linearLayout4.addView(label3);
-        linearLayout3.addView(linearLayout4);
-        ProgressLine progressLine = new ProgressLine(this.ds);
-        this.progress = progressLine;
-        LinearLayout.LayoutParams layoutParams2 = new LinearLayout.LayoutParams(-1, this.ds.px(0.7f));
-        layoutParams2.topMargin = this.ds.sp(0.5f);
-        linearLayout3.addView(progressLine, layoutParams2);
-        FrameLayout.LayoutParams layoutParams3 = new FrameLayout.LayoutParams(-2, -2, 8388691);
-        layoutParams3.leftMargin = this.ds.sp(4.0f);
-        layoutParams3.bottomMargin = this.ds.sp(2.5f);
-        addView(linearLayout3, layoutParams3);
-        DsNotice dsNotice = new DsNotice(this.ds);
-        this.card = dsNotice;
-        DsHome.ActionButton actionButton = new DsHome.ActionButton(this.ds, DsSize.M, "upload", homeSpec.importLabel, true);
-        this.importButton = actionButton;
-        actionButton.setOnClickListener(new View.OnClickListener() { // from class: io.github.belmantegu.ds.android.HomeScreen$$ExternalSyntheticLambda1
-            @Override // android.view.View.OnClickListener
-            public final void onClick(View view) {
-                listener.onImport();
+
+        // The status bar and the state card (game files missing or damaged).
+        bar = new Notice(kit, ui, Notice.Variant.OK).compact().maxWidthUnits(split ? DsMetrics.SPLIT_COL_W : BAR_MAX_W);
+        barDetails = new GhostButton(kit, DsMetrics.S, false).raised();
+        barDetails.set(null, spec.details);
+        barDetails.setOnClickListener(v -> listener.onDetails());
+        card = new Notice(kit, ui, Notice.Variant.WARN).stackActions().maxWidthUnits(DsMetrics.CARD_W_STATE);
+        cardPrimary = new GhostButton(kit, DsMetrics.M, true);
+        cardPrimary.setOnClickListener(v -> listener.onPrimary());
+        cardDetails = new GhostButton(kit, DsMetrics.M, false).raised();
+        cardDetails.set(null, spec.details);
+        cardDetails.setOnClickListener(v -> listener.onDetails());
+        primaryLp = new LinearLayout.LayoutParams(-2, -2);
+        detailsLp = new LinearLayout.LayoutParams(-2, -2);
+        card.setVisibility(View.GONE);
+
+        if (split) {
+            // Left: one column, top to bottom: the logo (takes what is left), the subtitle, the extra (the channels), the state.
+            float colW = Math.min(DsMetrics.SPLIT_COL_W, DsMetrics.STAGE_W - 2 * DsMetrics.SPLIT_MARGIN - DsMetrics.SPLIT_MENU_W - DsMetrics.SPLIT_COL_GAP);
+            column = new Column(a, logoView, subtitle, bar, card);
+            FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(ui.px(colW), -1, Gravity.TOP | Gravity.START);
+            cl.leftMargin = ui.px(m);
+            cl.topMargin = ui.px(DsMetrics.SPLIT_COL_TOP);
+            cl.bottomMargin = ui.px(DsMetrics.SPLIT_BOTTOM);
+            root.addView(column, cl);
+            // Right: the menu, centred in the room between the pad hints and the version. Every item always fits: when
+            // the room is short the items share it out (shorter plates) instead of running past the bottom.
+            FitMenu menuBox = new FitMenu(a, items, ui.px(DsMetrics.S1), kit.touch(DsMetrics.SPLIT_ITEM_H));
+            menuBox.addView(menu, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
+            FrameLayout.LayoutParams ml = new FrameLayout.LayoutParams(ui.px(DsMetrics.SPLIT_MENU_W), -1, Gravity.TOP | Gravity.END);
+            ml.rightMargin = ui.px(m);
+            ml.topMargin = ui.px(DsMetrics.SPLIT_MENU_TOP);
+            ml.bottomMargin = ui.px(DsMetrics.SPLIT_MENU_BOTTOM);
+            root.addView(menuBox, ml);
+        } else {
+            column = null;
+            float y = DsMetrics.LOGO_TOP;
+            if (logo != null) {
+                root.addView(logoView, ui.at(DsMetrics.COL_CONTENT - DsMetrics.S1 / 2f, y, DsMetrics.LOGO_W, -2));
+                ((ImageView) logoView).setAdjustViewBounds(true);
+                ((ImageView) logoView).setScaleType(ImageView.ScaleType.FIT_CENTER);
+            } else {
+                root.addView(logoView, ui.at(DsMetrics.COL_CONTENT, y, -2, -2));
             }
-        });
-        DsHome.ActionButton actionButton2 = new DsHome.ActionButton(this.ds, DsSize.M, "about", homeSpec.detailsLabel, false);
-        this.detailsButton = actionButton2;
-        actionButton2.setOnClickListener(new View.OnClickListener() { // from class: io.github.belmantegu.ds.android.HomeScreen$$ExternalSyntheticLambda2
-            @Override // android.view.View.OnClickListener
-            public final void onClick(View view) {
-                listener.onDetails();
-            }
-        });
-        dsNotice.addAction(actionButton);
-        dsNotice.addAction(actionButton2);
-        dsNotice.setVisibility(8);
-        FrameLayout.LayoutParams layoutParams4 = new FrameLayout.LayoutParams(-2, -2, 8388691);
-        layoutParams4.leftMargin = this.ds.sp(32.5f);
-        layoutParams4.bottomMargin = this.ds.sp(2.5f);
-        addView(dsNotice, layoutParams4);
-        LinearLayout pill = DsHome.pill(this.ds, gameTheme.rMd);
-        pill.setMinimumHeight(max);
-        this.pillHeight = max;
-        pill.addView(DsHome.label(this.ds, homeSpec.versionText, 1.5f, gameTheme.fg, true));
-        FrameLayout.LayoutParams layoutParams5 = new FrameLayout.LayoutParams(-2, -2, 8388693);
-        layoutParams5.rightMargin = this.ds.sp(4.0f);
-        layoutParams5.bottomMargin = this.ds.sp(2.5f);
-        addView(pill, layoutParams5);
+            float subY = y + logoH + DsMetrics.S1 / 2f;
+            root.addView(subtitle, ui.at(DsMetrics.COL_CONTENT, subY, -2, -2));
+            float menuTop = subY + DsMetrics.SUBTITLE_H + DsMetrics.S2;
+            root.addView(menu, ui.at(DsMetrics.COL_CONTENT, menuTop, DsMetrics.MENU_W, -2));
+            // the status bar: bottom of the right-hand column, level with the last item
+            FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
+            barLp.leftMargin = ui.px(DsMetrics.COL_STATE);
+            barLp.bottomMargin = ui.px(DsMetrics.CORNER);
+            root.addView(bar, barLp);
+            root.addView(card, ui.at(DsMetrics.COL_STATE, menuTop, -2, -2));
+        }
+
+        TextView ver = ui.text(spec.version, DsMetrics.T_DESC, t.fg, ui.ui);
+        ver.setLetterSpacing(.04f);
+        ver.setPadding(ui.px(DsMetrics.S3), ui.px(DsMetrics.S2), ui.px(DsMetrics.S3), ui.px(DsMetrics.S2));
+        ver.setBackground(pill(GameTheme.SHADE, t.radius(DsMetrics.S)));
+        FrameLayout.LayoutParams verLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+        verLp.rightMargin = ui.px(corner);
+        verLp.bottomMargin = ui.px(split ? DsMetrics.SPLIT_BOTTOM : DsMetrics.CORNER);
+        root.addView(ver, verLp);
         select(0);
     }
 
-    /* renamed from: lambda$new$0$io-github-belmantegu-ds-android-HomeScreen, reason: not valid java name */
-    /* synthetic */ void m61lambda$new$0$iogithubbelmantegudsandroidHomeScreen(int i, Listener listener, View view) {
-        select(i);
-        listener.onMenu(i);
-    }
-
-    private View optionalHint(HomeSpec.Hint hint) {
-        if (hint == null) {
-            View view = new View(getContext());
-            view.setVisibility(8);
-            return view;
-        }
-        LinearLayout hint2 = DsHome.hint(this.ds, hint.letter, hint.caption, hint.color);
-        hint2.setPadding(this.ds.sp(2.5f), 0, 0, 0);
-        hint2.setVisibility(8);
-        return hint2;
-    }
-
-    private FrameLayout.LayoutParams at(float f, float f2, float f3, float f4) {
-        FrameLayout.LayoutParams layoutParams = new FrameLayout.LayoutParams(f3 < 0.0f ? (int) f3 : this.ds.px(f3), f4 < 0.0f ? (int) f4 : this.ds.px(f4), 8388659);
-        layoutParams.leftMargin = this.ds.px(f);
-        layoutParams.topMargin = this.ds.px(f2);
-        return layoutParams;
-    }
-
-    public void setChannels(ChannelButtons channelButtons) {
-        View view = this.channels;
-        if (view != null) {
-            removeView(view);
-        }
-        this.channels = channelButtons;
-        FrameLayout.LayoutParams layoutParams = new FrameLayout.LayoutParams(-2, -2, 8388693);
-        layoutParams.rightMargin = this.ds.sp(4.0f);
-        layoutParams.bottomMargin = this.ds.sp(2.5f) + this.pillHeight + this.ds.sp(1.0f);
-        addView(channelButtons, layoutParams);
-    }
-
-    public boolean channelsFocused() {
-        ChannelButtons channelButtons = this.channels;
-        return channelButtons != null && channelButtons.focused() >= 0;
-    }
-
-    public boolean moveSide(int i) {
-        ChannelButtons channelButtons = this.channels;
-        if (channelButtons == null || channelButtons.count() == 0) {
-            return false;
-        }
-        int focused = this.channels.focused();
-        if (focused < 0) {
-            if (i <= 0) {
-                return false;
-            }
-            this.channels.setFocused(0);
-            select(this.selected);
-            return true;
-        }
-        if (i < 0 && focused == 0) {
-            this.channels.setFocused(-1);
-            select(this.selected);
-        } else {
-            ChannelButtons channelButtons2 = this.channels;
-            channelButtons2.setFocused(Math.min(channelButtons2.count() - 1, Math.max(0, focused + i)));
-        }
+    /**
+     * Something the game puts under the subtitle of the split layout (the channels), hidden while the state card shows.
+     * False (and nothing done) in the menu layout, where the game places it itself.
+     */
+    public boolean setExtra(View extra) {
+        if (column == null) return false;
+        column.setExtra(extra);
+        this.extra = extra;
         return true;
     }
 
-    public boolean activateChannel() {
-        return channelsFocused() && this.channels.activate();
+    /**
+     * The split layout's left column, measured by hand: the logo takes the height the others leave (kept in
+     * proportion, left aligned, centred in its room), then come the subtitle, the extra and the state, S2 apart,
+     * the state ending on the bottom edge. When the logo would be tiny the extra gives way; nothing is cut.
+     */
+    private final class Column extends android.view.ViewGroup {
+        private final View logo, subtitle, bar, card;
+        private View extra;
+        private final int gapPx = ui.px(DsMetrics.SPLIT_GAP), minLogo = ui.px(DsMetrics.SPLIT_LOGO_MIN);
+        private boolean showExtra;
+
+        Column(android.content.Context c, View logo, View subtitle, View bar, View card) {
+            super(c);
+            this.logo = logo;
+            this.subtitle = subtitle;
+            this.bar = bar;
+            this.card = card;
+            addView(logo);
+            addView(subtitle);
+            addView(bar);
+            addView(card);
+        }
+
+        void setExtra(View v) {
+            extra = v;
+            addView(v);
+        }
+
+        private View state() { return card.getVisibility() == VISIBLE ? card : bar; }
+
+        private int h(View v) { return v == null || v.getVisibility() == GONE ? 0 : v.getMeasuredHeight(); }
+
+        @Override
+        protected void onMeasure(int ws, int hs) {
+            int w = MeasureSpec.getSize(ws), hAll = MeasureSpec.getSize(hs);
+            int at = MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), free = MeasureSpec.makeMeasureSpec(hAll, MeasureSpec.AT_MOST);
+            subtitle.measure(at, free);
+            state().measure(at, free);
+            View x = extra != null && extra.getVisibility() != GONE ? extra : null;
+            if (x != null) x.measure(at, free);
+            int rest = h(subtitle) + h(state()) + gapPx * 2 + (x != null ? h(x) + gapPx : 0);
+            showExtra = x != null;
+            if (x != null && hAll - rest < minLogo) {  // too little room for the logo: the extra gives way
+                showExtra = false;
+                rest -= h(x) + gapPx;
+            }
+            int room = Math.max(0, hAll - rest);
+            if (logo instanceof ImageView && ((ImageView) logo).getDrawable() != null) {
+                android.graphics.drawable.Drawable d = ((ImageView) logo).getDrawable();
+                float fit = Math.min((float) w / d.getIntrinsicWidth(), (float) room / d.getIntrinsicHeight());
+                logo.measure(MeasureSpec.makeMeasureSpec(Math.max(1, Math.round(d.getIntrinsicWidth() * fit)), MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(Math.max(1, Math.round(d.getIntrinsicHeight() * fit)), MeasureSpec.EXACTLY));
+            } else {
+                logo.measure(at, MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST));
+            }
+            roomPx = room;
+            setMeasuredDimension(w, hAll);
+        }
+
+        private int roomPx;
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            logo.layout(0, (roomPx - logo.getMeasuredHeight()) / 2, logo.getMeasuredWidth(), (roomPx - logo.getMeasuredHeight()) / 2 + logo.getMeasuredHeight());
+            int y = roomPx + gapPx;
+            subtitle.layout(0, y, subtitle.getMeasuredWidth(), y + subtitle.getMeasuredHeight());
+            y += subtitle.getMeasuredHeight() + gapPx;
+            if (extra != null) {
+                if (showExtra) {
+                    extra.layout(0, y, extra.getMeasuredWidth(), y + extra.getMeasuredHeight());
+                    y += extra.getMeasuredHeight() + gapPx;
+                } else {
+                    extra.layout(0, 0, 0, 0);
+                }
+            }
+            View s = state();
+            View other = s == card ? bar : card;
+            s.layout(0, y, s.getMeasuredWidth(), y + s.getMeasuredHeight());
+            other.layout(0, 0, 0, 0);
+        }
     }
+
+    private GradientDrawable pill(int color, float radiusUnits) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(kit.cq(radiusUnits));
+        return d;
+    }
+
+    public int selected() { return selected; }
 
     public void select(int i) {
-        this.selected = (i + this.items.size()) % this.items.size();
-        boolean z = !channelsFocused();
-        int i2 = 0;
-        while (i2 < this.items.size()) {
-            this.items.get(i2).setOn(z && i2 == this.selected);
-            i2++;
+        selected = (i + items.size()) % items.size();
+        for (int j = 0; j < items.size(); ++j) items.get(j).setOn(j == selected);
+    }
+
+    public GameTheme theme() { return kit.t; }
+
+    /** Item `index` locked (lock icon, muted, with the reason on it) or playable (null). */
+    public void setLocked(int index, String reason) {
+        items.get(index).setLocked(reason != null, reason);
+    }
+
+    /**
+     * The one-line bar: `variant` sets the icon and colour; a `warning` (null for none) becomes the title
+     * with `state` as its text and the Details button. Hides the card.
+     */
+    public void setBar(Notice.Variant variant, String state, String meta, String warning) {
+        boolean warn = warning != null && !warning.isEmpty();
+        bar.setVariant(warn ? Notice.Variant.WARN : variant);
+        if (warn) bar.set(warning, state);
+        else bar.set(state, meta);
+        bar.actions(warn ? new View[] {barDetails} : new View[0]);
+        card.setVisibility(View.GONE);
+        bar.setVisibility(View.VISIBLE);
+        if (extra != null) extra.setVisibility(View.VISIBLE);
+    }
+
+    /** The card of an unplayable state; hides the bar. */
+    public void setCard(String icon, Notice.Variant variant, String title, String text, String primaryIcon, String primaryCaption) {
+        card.icon(icon).setVariant(variant);
+        card.set(title, text);
+        cardPrimary.set(primaryIcon, primaryCaption);
+        // the two actions are one width (the wider one)
+        int w = (int) Math.max(cardPrimary.contentWidth(), cardDetails.contentWidth());
+        primaryLp.width = w;
+        detailsLp.width = w;
+        cardPrimary.setLayoutParams(primaryLp);
+        cardDetails.setLayoutParams(detailsLp);
+        card.actions(cardPrimary, cardDetails);
+        bar.setVisibility(View.GONE);
+        card.setVisibility(View.VISIBLE);
+        if (extra != null) extra.setVisibility(View.GONE);  // the card needs the room
+    }
+
+    /** An import's progress: the dim text of the bar and the line under it (negative hides the line). */
+    public void setProgress(String meta, float fraction) {
+        if (meta != null) bar.set(bar.titleText(), meta);
+        bar.setProgress(fraction);
+    }
+
+    /** The split menu's box: gives each item the same height, at most `itemPx`, so all of them fit in its height. */
+    private static final class FitMenu extends FrameLayout {
+        private final List<HomeItem> items;
+        private final int gapPx, itemPx;
+
+        FitMenu(android.content.Context c, List<HomeItem> items, int gapPx, int itemPx) {
+            super(c);
+            this.items = items;
+            this.gapPx = gapPx;
+            this.itemPx = itemPx;
         }
-    }
 
-    public int selected() {
-        return this.selected;
-    }
-
-    public void move(int i) {
-        if (channelsFocused()) {
-            this.channels.setFocused(-1);
+        @Override
+        protected void onMeasure(int wSpec, int hSpec) {
+            int n = Math.max(1, items.size()), room = MeasureSpec.getSize(hSpec);
+            int each = Math.max(1, Math.min(itemPx, (room - gapPx * (n - 1)) / n));
+            for (HomeItem it : items) {
+                android.view.ViewGroup.LayoutParams lp = it.getLayoutParams();
+                if (lp != null && lp.height != each) { lp.height = each; it.setLayoutParams(lp); }
+            }
+            super.onMeasure(wSpec, hSpec);
         }
-        select(this.selected + i);
-    }
-
-    public void setLocked(int i, boolean z, String str) {
-        this.items.get(i).setLocked(z, str);
-    }
-
-    public void showReady(String str, String str2) {
-        this.stateText.setText(str);
-        this.stateText.setTextColor(-8462230);
-        this.stateIcon.setImageDrawable(this.ds.icon("ok", -8462230));
-        this.stateIcon.setVisibility(0);
-        this.metaText.setText(str2);
-        this.progress.set(-1.0f);
-        this.statusBox.setVisibility(0);
-    }
-
-    public void showBusy(String str) {
-        this.stateText.setText(str);
-        this.stateText.setTextColor(this.ds.theme.fg);
-        this.stateIcon.setVisibility(8);
-        this.metaText.setText("");
-        this.statusBox.setVisibility(0);
-        hideCard();
-    }
-
-    public void setMeta(String str) {
-        this.metaText.setText(str);
-    }
-
-    public void setProgress(float f) {
-        this.progress.set(f);
-    }
-
-    public void hideStatus() {
-        this.statusBox.setVisibility(8);
-    }
-
-    public void showCard(int i, String str, String str2, boolean z) {
-        this.card.set(i, str, str2);
-        this.card.setActionVisible(this.importButton, z);
-        this.card.setVisibility(0);
-        this.importHint.setVisibility(z ? 0 : 8);
-        this.detailsHint.setVisibility(0);
-    }
-
-    public void hideCard() {
-        this.card.setVisibility(8);
-        this.importHint.setVisibility(8);
-        this.detailsHint.setVisibility(8);
-    }
-
-    public boolean cardVisible() {
-        return this.card.getVisibility() == 0;
-    }
-
-    public MenuEntry entry(int i) {
-        return this.spec.menu.get(i);
     }
 }

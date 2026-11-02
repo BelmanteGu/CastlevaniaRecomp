@@ -15,13 +15,13 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import io.github.belmantegu.castlevaniarecomp.ControlLayout;
-import io.github.belmantegu.ds.android.Ds;
-import io.github.belmantegu.ds.android.DsControls;
-import io.github.belmantegu.ds.android.DsHome;
-import io.github.belmantegu.ds.android.DsKit;
-import io.github.belmantegu.ds.core.DsSize;
-import io.github.belmantegu.ds.core.EditorSheet;
-import io.github.belmantegu.ds.core.GameTheme;
+import io.github.belmantegu.dsold.android.Ds;
+import io.github.belmantegu.dsold.android.DsControls;
+import io.github.belmantegu.dsold.android.DsHome;
+import io.github.belmantegu.dsold.android.DsKit;
+import io.github.belmantegu.dsold.core.DsSize;
+import io.github.belmantegu.dsold.core.EditorSheet;
+import io.github.belmantegu.dsold.core.GameTheme;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -212,7 +212,7 @@ public class LayoutEditorActivity extends Activity {
         final DsControls.SliderBar sliderBar = new DsControls.SliderBar(this.ds);
         sliderBar.setMax(i);
         sliderBar.setListener(new DsControls.SliderBar.Listener() { // from class: io.github.belmantegu.castlevaniarecomp.LayoutEditorActivity$$ExternalSyntheticLambda5
-            @Override // io.github.belmantegu.ds.android.DsControls.SliderBar.Listener
+            @Override // io.github.belmantegu.dsold.android.DsControls.SliderBar.Listener
             public final void changed(int i2, boolean z) {
                 LayoutEditorActivity.this.m36x2b842a93(sliderBar, i2, z);
             }

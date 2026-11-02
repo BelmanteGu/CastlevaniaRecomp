@@ -10,6 +10,8 @@
 #             flock private/locks/build; ~1,900 units, about 1.5 h at -j10 (JOBS=<n>)
 #   importer  libnximport.so with the NDK's clang (seconds)
 #   apk       javac + d8 + aapt2 + zipalign + apksigner -> private/apk/castlevania-full.apk
+# VARIANT=bloqueio: the block-screen demonstration (a light APK signed with ANOTHER key, id ...full.teste, installs next
+# to the real app): see docs/castlevania/SIGNATURE-BLOCK.md.
 # Environment: ANDROID_SDK (default: the Diablo3 tool folder), JOBS (10), LAUNCHER_ONLY=1 (package without the game
 # library, to test the launcher and the import only).
 set -euo pipefail
@@ -30,7 +32,14 @@ out="$root/private/apk"
 # config.txt, so a key the player set still wins) and the file name. otimizado: the S23-measured settings only;
 # desbloqueado: the same plus NX_TARGET_FPS=120 (frame rate above the game's 30/60, game speed kept: fps-unlock-1510.md).
 variant="${VARIANT:-}"
-apk_name="$game${variant:+-$variant}"
+# The app version (the manifest's versionName) is part of the file name: Castlevania-<version>-arm64[-<variant>].apk
+version="$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' android/castlevania/AndroidManifest.xml)"
+apk_name="Castlevania-$version-arm64${variant:+-$variant}"
+[ "$variant" = bloqueio ] && { apk_name="Castlevania-$version-TESTE-bloqueio"; pkg="$pkg.teste"; }
+# The signing key (private/signing, never committed): the owner's installed apps carry the debug key of this machine, so a
+# new APK installs over them; the block-screen demo uses another one. signing.properties: storeFile, storePassword, keyAlias, keyPassword.
+sigprops="$root/private/signing/signing.properties"
+[ "$variant" = bloqueio ] && sigprops="$root/private/signing/teste_bloqueio.properties"
 stage="$out/stage-$game"
 jobs=${JOBS:-10}
 steps=${*:-lib importer apk}
@@ -57,9 +66,9 @@ for step in $steps; do
     importer)
         mkdir -p "$stage/lib/arm64-v8a"
         "$llvm/clang++" --target=aarch64-linux-android30 -std=c++17 -O2 -fPIC -shared -static-libstdc++ \
-            -fvisibility=hidden -Wl,-z,max-page-size=16384 -Wl,--gc-sections -ffunction-sections \
+            -fvisibility=hidden -Wl,-z,max-page-size=16384 -Wl,--gc-sections -ffunction-sections -Iruntime/src \
             -o "$stage/lib/arm64-v8a/libnximport.so" android/castlevania/importer/nximport_jni.cpp \
-            android/castlevania/importer/nximport.cpp android/castlevania/importer/nxcrypto.cpp -llog
+            android/castlevania/importer/nximport.cpp android/castlevania/importer/nxcrypto.cpp runtime/src/sig_guard.cpp -llog
         "$llvm/llvm-strip" --strip-unneeded "$stage/lib/arm64-v8a/libnximport.so"
         ls -la "$stage/lib/arm64-v8a/libnximport.so"
         ;;
@@ -85,7 +94,7 @@ for step in $steps; do
         cp -r android/castlevania/assets "$stage/assets"
         cp android/castlevania/config.txt "$stage/assets/config.txt"
         case "$variant" in
-            "") ;;
+            "" | bloqueio) ;;
             otimizado) printf '%s\n' "NX_PIPELINED=2" "NX_AFFINITY=3" "NX_VIDEO=1" > "$stage/assets/variant.txt" ;;
             desbloqueado) printf '%s\n' "NX_PIPELINED=2" "NX_AFFINITY=3" "NX_VIDEO=1" "NX_TARGET_FPS=120" > "$stage/assets/variant.txt" ;;
             *) echo "unknown VARIANT $variant" >&2; exit 2 ;;
@@ -96,7 +105,9 @@ for step in $steps; do
             if [ -f "$m" ]; then cp "$m" "$stage/assets/pipelines.manifest"; echo "pipelines.manifest: $(du -h "$m" | cut -f1) from $(basename "$m")"; break; fi
         done
         spirv="$root/private/$game/spirv"
-        if [ -f "$spirv/results.tsv" ]; then
+        if [ "$variant" = bloqueio ]; then
+            echo "bloqueio: light APK, no shaders"
+        elif [ -f "$spirv/results.tsv" ]; then
             python3 -I - "$spirv" "$stage/assets/spirv.zip" "$stage/assets/spirv.id" <<'EOF'
 import hashlib, os, sys, zipfile
 src, dst, idf = sys.argv[1:4]
@@ -116,8 +127,12 @@ EOF
         # resources, R.java, the base APK with the assets
         rm -rf "$stage/gen" "$stage/classes" && mkdir -p "$stage/gen" "$stage/classes"
         "$bt/aapt2" compile --dir android/castlevania/res -o "$stage/res.zip"
-        "$bt/aapt2" link -o "$stage/base.apk" -I "$jar" --manifest android/castlevania/AndroidManifest.xml \
-            --rename-manifest-package $pkg --java "$stage/gen" -A "$stage/assets" --min-sdk-version 30 \
+        # The manifest gets the application id as its package so the resource table carries it too: the design system
+        # looks strings up by getPackageName() (DsText), which a table left with the source package does not answer.
+        # R.java keeps the Java package of the sources (--custom-package).
+        sed "s/package=\"io.github.belmantegu.castlevaniarecomp\"/package=\"$pkg\"/" android/castlevania/AndroidManifest.xml > "$stage/AndroidManifest.xml"
+        "$bt/aapt2" link -o "$stage/base.apk" -I "$jar" --manifest "$stage/AndroidManifest.xml" \
+            --custom-package io.github.belmantegu.castlevaniarecomp --java "$stage/gen" -A "$stage/assets" --min-sdk-version 30 \
             --target-sdk-version 35 -0 zip "$stage/res.zip"
         # Java -> dex
         find android/castlevania/java "$stage/gen" -name '*.java' > "$stage/sources.txt"
@@ -128,16 +143,12 @@ EOF
         cp "$stage/base.apk" "$stage/unsigned.apk"
         (cd "$stage" && zip -q -j unsigned.apk classes.dex && zip -q -r unsigned.apk lib)
         "$bt/zipalign" -f -p 4 "$stage/unsigned.apk" "$stage/aligned.apk"
-        ks="$HOME/.android/debug.keystore"
-        if [ ! -f "$ks" ]; then
-            mkdir -p "$HOME/.android"
-            "$jdk/bin/keytool" -genkeypair -keystore "$ks" -storepass android -keypass android -alias androiddebugkey \
-                -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-        fi
+        [ -f "$sigprops" ] || { echo "missing $sigprops (see docs/castlevania/SIGNATURE-BLOCK.md)" >&2; exit 2; }
+        sigp() { sed -n "s/^$1=//p" "$sigprops"; }
         mkdir -p "$out"
-        JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH" "$bt/apksigner" sign --ks "$ks" --ks-pass pass:android \
-            --key-pass pass:android --out "$out/$apk_name.apk" "$stage/aligned.apk"
-        JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH" "$bt/apksigner" verify "$out/$apk_name.apk"
+        JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH" "$bt/apksigner" sign --ks "$(sigp storeFile)" --ks-pass "pass:$(sigp storePassword)" \
+            --ks-key-alias "$(sigp keyAlias)" --key-pass "pass:$(sigp keyPassword)" --out "$out/$apk_name.apk" "$stage/aligned.apk"
+        JAVA_HOME="$jdk" PATH="$jdk/bin:$PATH" "$bt/apksigner" verify --print-certs "$out/$apk_name.apk" | grep -E "Signer #1 certificate SHA-256"
         "$bt/aapt2" dump badging "$out/$apk_name.apk" | head -3
         echo "APK: $out/$apk_name.apk ($(du -h "$out/$apk_name.apk" | cut -f1)); install: $sdk/platform-tools/adb install -r $out/$apk_name.apk"
         ;;

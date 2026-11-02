@@ -3,14 +3,14 @@ package io.github.belmantegu.castlevaniarecomp;
 import android.app.Activity;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import io.github.belmantegu.ds.android.ChannelButtons;
-import io.github.belmantegu.ds.android.DsKit;
-import io.github.belmantegu.ds.android.HomeScreen;
-import io.github.belmantegu.ds.android.HttpsTransport;
-import io.github.belmantegu.ds.android.LinksPrefsStore;
-import io.github.belmantegu.ds.core.DriverApproval;
-import io.github.belmantegu.ds.core.LinkSpec;
-import io.github.belmantegu.ds.core.LinksClient;
+import io.github.belmantegu.dsold.android.ChannelButtons;
+import io.github.belmantegu.dsold.android.DsKit;
+import io.github.belmantegu.dsold.android.HomeScreen;
+import io.github.belmantegu.dsold.android.HttpsTransport;
+import io.github.belmantegu.dsold.android.LinksPrefsStore;
+import io.github.belmantegu.dsold.core.DriverApproval;
+import io.github.belmantegu.dsold.core.LinkSpec;
+import io.github.belmantegu.dsold.core.LinksClient;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -43,7 +43,7 @@ final class HomeChannels {
                 return null;
             }
             return new LinksClient(new HttpsTransport(host), new LinksPrefsStore(activity), Arrays.asList(BuildConfig.LINKS_PUBLIC_KEYS.split(",")), APP, BuildConfig.LINKS_URL, "/functions/v1/links/v1/links", defaults(), new LinksClient.Clock() { // from class: io.github.belmantegu.castlevaniarecomp.HomeChannels$$ExternalSyntheticLambda4
-                @Override // io.github.belmantegu.ds.core.LinksClient.Clock
+                @Override // io.github.belmantegu.dsold.core.LinksClient.Clock
                 public final long nowSeconds() {
                     return HomeChannels.lambda$client$0();
                 }
@@ -65,7 +65,7 @@ final class HomeChannels {
     static void attach(final Activity activity, DsKit dsKit, HomeScreen homeScreen, final Settings settings) {
         final LinksClient client = client(activity);
         final ChannelButtons channelButtons = new ChannelButtons(activity, dsKit, Lang.s("Follow the channels", "Siga os canais"), client != null ? client.cached() : LinksClient.Snapshot.embedded(defaults()), new ChannelButtons.Fallback() { // from class: io.github.belmantegu.castlevaniarecomp.HomeChannels$$ExternalSyntheticLambda0
-            @Override // io.github.belmantegu.ds.android.ChannelButtons.Fallback
+            @Override // io.github.belmantegu.dsold.android.ChannelButtons.Fallback
             public final Bitmap image(String str) {
                 Bitmap embedded;
                 embedded = HomeChannels.embedded(activity, str);
@@ -123,7 +123,7 @@ final class HomeChannels {
             } catch (IOException unused) {
             }
         }
-        int identifier = io.github.belmantegu.ds.android.DsKit.resId(activity, "channel_" + str, "drawable");
+        int identifier = io.github.belmantegu.dsold.android.DsKit.resId(activity, "channel_" + str, "drawable");
         if (identifier == 0) {
             return null;
         }

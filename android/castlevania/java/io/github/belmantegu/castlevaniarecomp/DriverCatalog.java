@@ -1,9 +1,9 @@
 package io.github.belmantegu.castlevaniarecomp;
 
 import io.github.belmantegu.castlevaniarecomp.DriverCatalog;
-import io.github.belmantegu.ds.core.LinksConfig;
-import io.github.belmantegu.ds.core.LinksException;
-import io.github.belmantegu.ds.core.MiniJson;
+import io.github.belmantegu.dsold.core.LinksConfig;
+import io.github.belmantegu.dsold.core.LinksException;
+import io.github.belmantegu.dsold.core.MiniJson;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
