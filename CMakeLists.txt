@@ -204,7 +204,8 @@ if(ANDROID)
     target_include_directories(${NX_GAME} PRIVATE runtime/include runtime/src "${NX_GAME_DIR}" "${NX_VULKAN_SDK}/Include" "${GLUE}")
     # Castlevania's launcher (android/castlevania): GameActivity's native methods (touch layout, overlay state, FPS).
     if(NX_GAME MATCHES "^castlevania")
-        target_sources(${NX_GAME} PRIVATE android/castlevania/jni/game_activity_jni.cpp)
+        # JNI_OnLoad: the signing-certificate check (fail-closed, _Exit(78)); the only JNI_OnLoad of the library.
+        target_sources(${NX_GAME} PRIVATE android/castlevania/jni/game_activity_jni.cpp runtime/src/sig_guard.cpp)
     endif()
     # Our ANativeActivity_onCreate (platform_android.cpp) runs first, on the UI thread, then calls the glue's.
     set_source_files_properties("${GLUE}/android_native_app_glue.c" PROPERTIES

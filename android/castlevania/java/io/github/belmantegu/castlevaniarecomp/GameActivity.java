@@ -41,6 +41,11 @@ public class GameActivity extends NativeActivity {
 
     @Override // android.app.NativeActivity, android.app.Activity
     protected void onCreate(Bundle bundle) {
+        if (SignatureGuard.blockIfInvalid(this)) {
+            finish();
+            android.os.Process.killProcess(android.os.Process.myPid());
+            return;
+        }
         Settings.applyLanguage(this);
         this.nativeControls = nativeControls();
         Diagnostics.sessionBegin(this);

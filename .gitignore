@@ -11,3 +11,10 @@ __pycache__/
 *.xcz
 *.rar
 *.keys
+
+# Signing keys and their passwords never go in git, wherever they are copied.
+*.jks
+*.keystore
+signing.properties
+*_bloqueio.properties
+teste_bloqueio.properties
