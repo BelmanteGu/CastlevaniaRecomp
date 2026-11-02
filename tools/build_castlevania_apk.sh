@@ -26,7 +26,7 @@ game=castlevania-full
 pkg=io.github.belmantegu.castlevaniarecomp.full
 build="$root/private/$game/build-android"
 out="$root/private/apk"
-# VARIANT=otimizado|desbloqueado: the APK's own defaults (assets/variant.txt, read by platform_android.cpp after
+# VARIANT=otimizado|desbloqueado|debug: the APK's own defaults (assets/variant.txt, read by platform_android.cpp after
 # config.txt, so a key the player set still wins) and the file name. otimizado: the S23-measured settings only;
 # desbloqueado: the same plus NX_TARGET_FPS=120 (frame rate above the game's 30/60, game speed kept: fps-unlock-1510.md).
 variant="${VARIANT:-}"
@@ -88,6 +88,11 @@ for step in $steps; do
             "") ;;
             otimizado) printf '%s\n' "NX_PIPELINED=2" "NX_AFFINITY=3" "NX_VIDEO=1" > "$stage/assets/variant.txt" ;;
             desbloqueado) printf '%s\n' "NX_PIPELINED=2" "NX_AFFINITY=3" "NX_VIDEO=1" "NX_TARGET_FPS=120" > "$stage/assets/variant.txt" ;;
+            # debug: what the game does by default (the desbloqueado settings) plus everything that helps to find why a phone
+            # fails: NX_DEBUG=1 FIRST (it must be in the environment before the first log line is written) turns on the
+            # timestamps, the log of every session, the memory/thermal sampler, the full Vulkan report, the crash and hang
+            # context; the launcher then saves the zip to Download/CastlevaniaDebug after a bad exit (DebugReports.java).
+            debug) printf '%s\n' "NX_DEBUG=1" "NX_PIPELINED=2" "NX_AFFINITY=3" "NX_VIDEO=1" "NX_TARGET_FPS=120" > "$stage/assets/variant.txt" ;;
             *) echo "unknown VARIANT $variant" >&2; exit 2 ;;
         esac
         # The merged pipeline manifest (tools/merge_manifests.py): private/$game/pipelines.apk.manifest if present, else the

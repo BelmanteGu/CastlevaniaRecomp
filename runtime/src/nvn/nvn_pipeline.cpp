@@ -229,6 +229,22 @@ bool ufloat_raw() {
 
 // What nvn_pipeline_graphics.cpp needs from this file's anonymous namespace.
 VkShaderStageFlags pipeline_stage_bit(ShaderStage s) { return stage_bit(s); }
+VkShaderModule pipeline_fs_variant(const ShaderInfo* s, uint32_t unwritten, int mode) {
+    bool flag = false;
+    std::vector<uint32_t> code = patched_spirv(s, nullptr, unwritten, &flag), next;
+    if (!spirv_has_shuffle(code)) return VK_NULL_HANDLE;
+    const uint32_t lanes = device_limits().subgroup_size ? device_limits().subgroup_size : 32;
+    if (!rewrite_shuffle(code, next, mode, lanes)) return VK_NULL_HANDLE;
+    code.swap(next);
+    if (strip_subgroup_wanted() && strip_subgroup(code, next)) code.swap(next);  // the capability the module no longer needs
+    VkShaderModuleCreateInfo ci{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+    ci.codeSize = code.size() * 4;
+    ci.pCode = code.data();
+    VkShaderModule m = VK_NULL_HANDLE;
+    if (p_vkCreateShaderModule(vk_device(), &ci, nullptr, &m) != VK_SUCCESS) return VK_NULL_HANDLE;
+    return m;
+}
+
 VkShaderModule pipeline_module_of(const ShaderInfo* s, const uint8_t* kinds, uint32_t unwritten) {
     return module_of(s, kinds, unwritten);
 }

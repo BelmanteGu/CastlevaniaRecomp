@@ -244,6 +244,7 @@ public class LauncherActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Settings.applyLanguage(this);
+        DebugReports.maybeAutoSave(this);  // the debug APK only: the report of a bad exit, written to Download by itself
         this.background.resume();
         String takeNotice = DriverStore.takeNotice(this);
         if (takeNotice != null) {

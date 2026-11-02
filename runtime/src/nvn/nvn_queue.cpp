@@ -21,6 +21,7 @@
 
 #include <nx/game.h>
 
+#include "debug_report.h"
 #include "nvn.h"
 #include "platform.h"
 
@@ -451,6 +452,8 @@ void QueuePresentTexture(CPU& c) {
     uint64_t n = ++g_presents;
     if (n == 1 || (n & (n - 1)) == 0) log("nvn: present #%llu (texture %d)", (unsigned long long)n, int(c.x[2]));
     g_frame++;
+    if (n == 1) debug_boot("first frame presented");
+    if (n == 600) debug_boot("600 frames presented");
 }
 
 // (NVNwindow*, int x, int y, int width, int height): the part of the window textures shown. In handheld mode

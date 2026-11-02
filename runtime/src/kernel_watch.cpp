@@ -67,7 +67,10 @@ static void report_threads() {
             describe(t->entry).c_str(), state, (unsigned long long)on);
         if (on && std::strcmp(state, "waits for mutex") == 0)
             log("  mutex word %08x (owner handle %x)", load32(on), load32(on) & ~kHandleWaitMask);
-        backtrace(t->ctx);
+        // Only a thread that is blocked has a saved context worth walking: a running one is mid-instruction, its saved frame
+        // pointer is stale (or garbage) and reading through it crashed the game (the PC, a boot that took 20 s).
+        if (std::strcmp(state, "running (guest code or a host call)") != 0) backtrace(t->ctx);
+        else log("  (running: its stack is not walked, it is not stopped)");
     }
 }
 
@@ -117,6 +120,17 @@ static void watchdog(void*) {
             since = now;
             reported = false;
             continue;
+        }
+        // A boot that never shows a frame is a hang too (the game thread blocked, a driver call that does not return):
+        // reported after 20 s, and again after 60 s.
+        static uint64_t boot_reports = 0;
+        if (!f && boot_reports < 2 && now - since > (boot_reports ? 60'000'000'000ull : 20'000'000'000ull)) {
+            boot_reports++;
+            log("hang: no first frame after %.0f s; threads (two samples, 1 s apart):", double(now - since) / 1e9);
+            report_threads();
+            plat::sleep_ns(1'000'000'000);
+            log("hang: second sample");
+            report_threads();
         }
         if (f && !reported && now - since > 5'000'000'000ull) {
             reported = true;

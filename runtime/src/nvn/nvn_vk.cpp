@@ -19,6 +19,7 @@
 #include <tuple>
 #include <vector>
 
+#include "debug_report.h"
 #include "nvn_vk.h"
 #include "platform.h"
 #include "phase.h"
@@ -260,6 +261,8 @@ bool init() {
     log("nvn/vk: portability: format reinterpretation %u, format swizzle %u", fport.fields[2], fport.fields[3]);
     log_device_caps(g_physical, dext);  // nvn_caps.cpp
     read_device_limits(g_physical);     // nvn_caps.cpp: the limits and subgroup support the shaders assume
+    if (debug_on()) log_vulkan_report(g_physical, dext);  // nvn_caps.cpp: everything about the device (NX_DEBUG)
+    debug_boot("vulkan device chosen");
     float prio = 1.0f;
     VkDeviceQueueCreateInfo qci{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
     qci.queueFamilyIndex = g_family;

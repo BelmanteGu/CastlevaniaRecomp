@@ -11,6 +11,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdlib>
+#include <csetjmp>
 #include <cstring>
 #include <deque>
 #include <memory>
@@ -30,6 +31,7 @@
 #include <unistd.h>
 #endif
 
+#include "debug_report.h"
 #include "nvn_pipeline.h"
 #include "platform.h"
 #include "phase.h"
@@ -64,6 +66,8 @@ struct PipeJob {
     JobKey k;
     uint64_t sid = 0;  // stable_id of the key (quarantine)
     std::string vs_hash, fs_hash;
+    const ShaderInfo* fs_info = nullptr;  // for the retry that rewrites the fragment shader
+    uint32_t unwritten = 0;
     VkPipeline result = VK_NULL_HANDLE;  // set by the worker
     VkResult made = VK_SUCCESS;
     uint64_t ns = 0;
@@ -88,7 +92,7 @@ bool g_started = false;
 // to try those pipelines again.
 constexpr size_t kSlotBytes = 128;
 constexpr int kSlots = 4;  // the worker, the replay thread's synchronous builds, spares
-std::unordered_set<uint64_t> g_bad;  // loaded once, then only read
+std::unordered_set<uint64_t> g_bad;  // loaded once; later additions only under g_bad_mu
 int g_journal = -1;
 bool g_quarantine_loaded = false;
 
@@ -108,19 +112,99 @@ uint64_t stable_id(const PipelineKey& key) {
     return hash_bytes(reinterpret_cast<const unsigned char*>(&c), sizeof c);
 }
 
+std::mutex g_bad_mu;  // g_bad is read by the replay thread and written by the compile worker when it recovers from a crash
+int g_bad_fd = -1;    // pipelines.bad opened for appending, so a crash handler can write to it
+
+// Quarantines a pipeline now: in memory and in pipelines.bad. Safe in a crash handler (a lock, a snprintf and a write).
 void mark_bad(uint64_t id, const std::string& vs, const std::string& fs) {
-    if (!g_bad.insert(id).second) return;
+    {
+        std::lock_guard lk(g_bad_mu);
+        if (!g_bad.insert(id).second) return;
+    }
+    char line[200];
+    const int n = std::snprintf(line, sizeof line, "%016llx %s %s\n", (unsigned long long)id, vs.c_str(), fs.c_str());
+#if defined(__linux__)
+    if (g_bad_fd >= 0 && n > 0) {
+        if (::write(g_bad_fd, line, size_t(n)) < 0) {}
+        return;
+    }
+#endif
     if (FILE* f = plat::fopen_utf8(plat::data_root() + "/pipelines.bad", "ab")) {
-        std::fprintf(f, "%016llx %s %s\n", (unsigned long long)id, vs.c_str(), fs.c_str());
+        std::fputs(line, f);
         std::fclose(f);
     }
 }
+
+// ---- surviving the driver's compiler -----------------------------------------------------------------------------------
+// The Adreno 735 driver (512.762.30, the POCO F6) dereferences a null pointer inside libllvm-qgl.so (CreateQGLCShader) for
+// some pipelines, which killed the whole game 4 s after the start, again at every start until each such pipeline had been
+// quarantined by its own crash. The worker runs the driver call between a sigsetjmp and the crash handler (platform_android.cpp,
+// debug_report.cpp: try_crash_recovery) jumps back to it: the pipeline is quarantined at once, its draws are skipped, and
+// the game goes on. The warm-up compiles the whole manifest, so one run finds every pipeline that does this. If the driver
+// held a lock inside the compiler, later compiles may hang: the game then runs without new pipelines, not crashed.
+// NX_PIPELINE_RECOVER=0: not absorbed, as before.
+thread_local sigjmp_buf* t_compile_jmp = nullptr;
+thread_local const char* t_compile_vs = nullptr;
+thread_local const char* t_compile_fs = nullptr;
+thread_local uint64_t t_compile_sid = 0;
+std::atomic<uint64_t> g_recovered{0};
+
+bool recover_enabled() {
+    static const bool on = [] {
+        const char* e = std::getenv("NX_PIPELINE_RECOVER");
+        return !(e && e[0] == '0');
+    }();
+    return on;
+}
+
+bool recover_compile_crash(int sig, void* fault_address) {
+    if (!t_compile_jmp || !recover_enabled()) return false;
+    const uint64_t n = ++g_recovered;
+    log("RECOVERED #%llu: signal %d (fault address %p) inside the driver's pipeline compiler (pipeline vs %s + fs %s); the "
+        "worker decides what to do with it", (unsigned long long)n, sig, fault_address, t_compile_vs ? t_compile_vs : "?",
+        t_compile_fs ? t_compile_fs : "?");
+    siglongjmp(*t_compile_jmp, sig ? sig : 1);
+}
+
+// Pipelines the driver crashed on, but that compile with their fragment shader's subgroup shuffle rewritten (nvn_spirv_shuffle.cpp):
+// remembered in pipelines.shuffle ("<id> <mode> <vs> <fs>", mode 1 = emulated with broadcasts, 2 = the value itself), so the
+// next runs compile them that way at once instead of crashing the compiler first. (A first try, VK_PIPELINE_CREATE_DISABLE_
+// OPTIMIZATION_BIT, was run on the POCO F6: the driver crashed again on every pipeline, it does nothing there.)
+std::unordered_map<uint64_t, int> g_shuffle_fixed;
+int g_shuffle_fd = -1;
+
+int shuffle_mode_for(uint64_t id) {
+    std::lock_guard lk(g_bad_mu);
+    auto it = g_shuffle_fixed.find(id);
+    return it == g_shuffle_fixed.end() ? 0 : it->second;
+}
+
+void note_shuffle_fixed(uint64_t id, int mode, const std::string& vs, const std::string& fs) {
+    {
+        std::lock_guard lk(g_bad_mu);
+        g_shuffle_fixed[id] = mode;
+    }
+    char line[200];
+    const int n = std::snprintf(line, sizeof line, "%016llx %d %s %s\n", (unsigned long long)id, mode, vs.c_str(), fs.c_str());
+#if defined(__linux__)
+    if (g_shuffle_fd >= 0 && n > 0) {
+        if (::write(g_shuffle_fd, line, size_t(n)) < 0) {}
+    }
+#else
+    (void)n;
+#endif
+}
+
+void report_inflight_compiles();  // below: names what the compile worker was doing (the crash context's hook)
 
 void quarantine_load() {
     if (g_quarantine_loaded) return;
     g_quarantine_loaded = true;
     if (!quarantine_enabled()) return;
     const std::string dir = plat::data_root();
+#if defined(__linux__)
+    g_bad_fd = ::open((dir + "/pipelines.bad").c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+#endif
     if (FILE* f = plat::fopen_utf8(dir + "/pipelines.crash", "rb")) {  // what the last run was compiling when it died
         char buf[kSlotBytes * kSlots] = {};
         size_t n = std::fread(buf, 1, sizeof buf, f);
@@ -139,14 +223,52 @@ void quarantine_load() {
         char line[160];
         while (std::fgets(line, sizeof line, f)) {
             unsigned long long id = 0;
-            if (std::sscanf(line, "%llx", &id) == 1) g_bad.insert(id);
+            if (std::sscanf(line, "%llx", &id) == 1) {
+                std::lock_guard lk(g_bad_mu);
+                g_bad.insert(id);
+            }
         }
         std::fclose(f);
     }
     if (!g_bad.empty()) log("nvn/vk: %zu quarantined pipelines (pipelines.bad)", g_bad.size());
 #if defined(__linux__)
+    g_shuffle_fd = ::open((dir + "/pipelines.shuffle").c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+#endif
+    if (FILE* f = plat::fopen_utf8(dir + "/pipelines.shuffle", "rb")) {
+        char line[200];
+        while (std::fgets(line, sizeof line, f)) {
+            unsigned long long id = 0;
+            int mode = 0;
+            if (std::sscanf(line, "%llx %d", &id, &mode) == 2 && mode > 0) {
+                std::lock_guard lk(g_bad_mu);
+                g_shuffle_fixed[id] = mode;
+            }
+        }
+        std::fclose(f);
+        if (!g_shuffle_fixed.empty())
+            log("nvn/vk: %zu pipelines are compiled with their fragment shader's subgroup shuffle rewritten (pipelines.shuffle): "
+                "the driver crashed on them otherwise", g_shuffle_fixed.size());
+    }
+    set_crash_recovery(&recover_compile_crash);
+#if defined(__linux__)
     g_journal = ::open((dir + "/pipelines.crash").c_str(), O_RDWR | O_CREAT | O_TRUNC, 0644);
     if (g_journal >= 0 && ftruncate(g_journal, off_t(kSlotBytes * kSlots)) != 0) {}
+    if (g_journal >= 0) debug_set_crash_hook(&report_inflight_compiles);
+#endif
+}
+
+// What the compile worker was doing when the process died, for the crash context (debug_report.cpp): the journal slots
+// that are set name the pipeline (shader hashes) the driver was compiling. Reads the file, so it is safe in a handler.
+void report_inflight_compiles() {
+#if defined(__linux__)
+    if (g_journal < 0) return;
+    for (int k = 0; k < kSlots; k++) {
+        char rec[kSlotBytes + 1] = {};
+        if (pread(g_journal, rec, kSlotBytes, off_t(k) * kSlotBytes) <= 0 || rec[0] != 'B') continue;
+        for (char* c = rec; *c; c++)
+            if (*c == '\n') *c = 0;
+        log("IN-FLIGHT PIPELINE COMPILE (the driver was compiling this when the game died): slot %d: %s  [B <stable id> <vertex shader> <fragment shader>]", k, rec);
+    }
 #endif
 }
 
@@ -171,6 +293,23 @@ void journal_end(int slot) {
 #endif
 }
 
+// One call of the driver's compiler between a sigsetjmp and the crash handler (recover_compile_crash). False if it crashed (the
+// signal was absorbed): then made/result say so. `test_crash`: a null write inside the protected call, to test all this.
+bool compile_protected(PipeJob& job, bool test_crash) {
+    sigjmp_buf jump;
+    if (sigsetjmp(jump, 1) == 0) {
+        t_compile_jmp = &jump;
+        if (test_crash) *static_cast<volatile int*>(nullptr) = 1;
+        job.made = p_vkCreateGraphicsPipelines(vk_device(), job.cache, 1, &job.ci, nullptr, &job.result);
+        t_compile_jmp = nullptr;
+        return true;
+    }
+    t_compile_jmp = nullptr;
+    job.made = VK_ERROR_INITIALIZATION_FAILED;
+    job.result = VK_NULL_HANDLE;
+    return false;
+}
+
 void worker(unsigned index) {
 #if defined(__linux__)
     prctl(PR_SET_NAME, "nvn pipeline");
@@ -193,8 +332,42 @@ void worker(unsigned index) {
             return e ? std::atol(e) : 0L;
         }();
         static std::atomic<long> compiled{0};
-        if (crash_at > 0 && ++compiled == crash_at) *static_cast<volatile int*>(nullptr) = 1;
-        job->made = p_vkCreateGraphicsPipelines(vk_device(), job->cache, 1, &job->ci, nullptr, &job->result);
+        // The driver call between a sigsetjmp and the crash handler (see recover_compile_crash). `job` is not modified
+        // after the setjmp. The test crash is inside the protected region, to try the recovery too.
+        t_compile_vs = job->vs_hash.c_str(), t_compile_fs = job->fs_hash.c_str(), t_compile_sid = job->sid;
+        // NX_TEST_CRASH_SHUFFLE=1: the first try of every pipeline whose fragment shader has a shuffle crashes (a stand-in for the
+        // Adreno 735), so the rewritten shader's compile is tried for real.
+        static const bool test_shuffle = std::getenv("NX_TEST_CRASH_SHUFFLE") != nullptr;
+        const bool test_first = (crash_at > 0 && ++compiled == crash_at) ||
+                                (test_shuffle && job->fs_info && spirv_has_shuffle(job->fs_info->spirv));
+        if (!compile_protected(*job, test_first)) {
+            // The driver's compiler crashed (absorbed). Rewrite the fragment shader's subgroup shuffle and try again: first
+            // emulated (same result), then replaced by its own value (draws, maybe off). A pipeline with no shuffle, or
+            // that crashes every try, is quarantined.
+            static const bool crash_retry = std::getenv("NX_TEST_CRASH_RETRY") != nullptr;  // tests the quarantine
+            bool fixed = false;
+            for (int mode : {1, 2}) {
+                VkShaderModule v = job->fs_info ? pipeline_fs_variant(job->fs_info, job->unwritten, mode) : VK_NULL_HANDLE;
+                if (!v) break;  // no shuffle in it, or it cannot be rewritten
+                for (auto& st : job->stages)
+                    if (st.stage == VK_SHADER_STAGE_FRAGMENT_BIT) st.module = v;
+                log("nvn/vk: retrying the pipeline vs %s + fs %s with the fragment shader's subgroup shuffle %s", job->vs_hash.c_str(),
+                    job->fs_hash.c_str(), mode == 1 ? "emulated with broadcasts" : "replaced by its own value");
+                if (compile_protected(*job, crash_retry)) {
+                    fixed = true;
+                    note_shuffle_fixed(job->sid, mode, job->vs_hash, job->fs_hash);
+                    log("nvn/vk: the pipeline vs %s + fs %s compiled with the shuffle %s: the game draws it (pipelines.shuffle)",
+                        job->vs_hash.c_str(), job->fs_hash.c_str(), mode == 1 ? "emulated" : "replaced by its own value (may look off)");
+                    break;
+                }
+            }
+            if (!fixed) {
+                mark_bad(job->sid, job->vs_hash, job->fs_hash);
+                log("nvn/vk: the pipeline vs %s + fs %s crashed the compiler and could not be rewritten: quarantined, its draws are skipped (pipelines.bad)",
+                    job->vs_hash.c_str(), job->fs_hash.c_str());
+            }
+        }
+        t_compile_jmp = nullptr;
         journal_end(int(index));
         job->ns = plat::monotonic_ns() - t0;
         std::lock_guard lk(g_mu);
@@ -282,7 +455,12 @@ VkPipeline graphics_pipeline(const PipelineKey& key, const ProgramLayout& layout
     }
     quarantine_load();
     const uint64_t sid = stable_id(key);
-    if (!g_bad.empty() && g_bad.count(sid)) {  // it crashed the compiler on an earlier run: its draws are skipped
+    bool bad = false;
+    {
+        std::lock_guard lk(g_bad_mu);
+        bad = !g_bad.empty() && g_bad.count(sid);
+    }
+    if (bad) {  // it crashed the compiler on an earlier run (or in this one, absorbed): its draws are skipped
         static int logged = 0;
         if (logged++ < 5)
             log("nvn/vk: pipeline vs %s + fs %s is quarantined (it crashed the driver's compiler): draws skipped",
@@ -318,6 +496,11 @@ VkPipeline graphics_pipeline(const PipelineKey& key, const ProgramLayout& layout
         st.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         st.stage = VkShaderStageFlagBits(pipeline_stage_bit(s->stage));
         st.module = pipeline_module_of(s, s == key.vs ? int_kinds : nullptr, s == key.fs ? unwritten : 0);
+        if (s == key.fs) {
+            job->fs_info = s, job->unwritten = unwritten;
+            if (const int mode = shuffle_mode_for(sid))  // the driver crashed on this pipeline before: the rewritten shader
+                if (VkShaderModule v = pipeline_fs_variant(s, unwritten, mode)) st.module = v;
+        }
         st.pName = "main";
     }
 

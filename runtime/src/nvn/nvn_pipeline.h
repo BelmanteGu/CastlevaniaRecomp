@@ -97,6 +97,12 @@ bool patch_int_inputs(const std::vector<uint32_t>& in, const uint8_t kinds[16], 
 // nvn_spirv_interlock.cpp: no VK_EXT_fragment_shader_interlock on the device: the module without the interlock.
 bool strip_interlock_wanted();
 bool strip_interlock(const std::vector<uint32_t>& in, std::vector<uint32_t>& out);
+// nvn_spirv_shuffle.cpp: the fragment shader without its OpGroupNonUniformShuffle (mode 1: emulated with broadcasts over `lanes`,
+// 2: the value itself), for a pipeline the driver's compiler crashes on. pipeline_fs_variant (nvn_pipeline.cpp) makes the module
+// (null if there is no shuffle to rewrite); safe on the compile worker (no shared cache).
+bool spirv_has_shuffle(const std::vector<uint32_t>& in);
+bool rewrite_shuffle(const std::vector<uint32_t>& in, std::vector<uint32_t>& out, int mode, uint32_t lanes);
+VkShaderModule pipeline_fs_variant(const ShaderInfo* fs, uint32_t unwritten, int mode);
 // nvn_spirv_subgroup.cpp: GroupNonUniform capabilities the module declares but no instruction or built-in uses.
 // nvn_pipeline_graphics.cpp: the async compile worker's queue (the warm-up's jobs wait behind the draws' own).
 void pipeline_submit_low_priority(bool on);

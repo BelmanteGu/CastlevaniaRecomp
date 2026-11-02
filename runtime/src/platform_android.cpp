@@ -45,6 +45,7 @@
 #include <nx/runtime.h>
 
 #include "kernel.h"
+#include "debug_report.h"
 #include "platform.h"
 #include "platform_android.h"
 
@@ -394,6 +395,10 @@ struct sigaction g_previous[32];  // the handlers before ours (debuggerd's)
 
 void crash(int sig, siginfo_t* info, void* uc) {
     if ((sig == SIGSEGV || sig == SIGBUS) && nx::plat::write_watch_fault(info->si_addr)) return;  // write_watch.cpp
+    // A fault inside the driver's shader compiler (the Adreno 735's libllvm-qgl.so, seen on the POCO F6) is absorbed:
+    // the compile worker jumps back out of the call and the pipeline is quarantined (nvn_pipeline_graphics.cpp). Does
+    // not return when it takes the fault.
+    if (nx::try_crash_recovery(sig, info->si_addr)) return;
     nx::log("CRASH: signal %d, fault address %p", sig, info->si_addr);
     if (nx::self_thread()) {
         nx::CPU& c = nx::current_cpu();
@@ -403,6 +408,7 @@ void crash(int sig, siginfo_t* info, void* uc) {
                     (unsigned long long)c.x[k + 1], (unsigned long long)c.x[k + 2], (unsigned long long)c.x[k + 3]);
         nx::backtrace(c);
     }
+    if (nx::debug_on()) nx::debug_crash_context(sig);  // memory, threads and the host backtrace of this build
     // Hand the signal to the previous handler, Android's debuggerd: it logs the host backtrace (a tombstone).
     const struct sigaction& prev = g_previous[sig];
     if (prev.sa_flags & SA_SIGINFO) {
@@ -650,6 +656,7 @@ extern "C" void android_main(android_app* app) {
         setenv("NX_HANDHELD", "1", 0);
         nx::plat::copy_apk_asset_if_missing(app->activity->assetManager, "pipelines.manifest", g_root + "/pipelines.manifest");
     }
+    nx::debug_boot("config and data folder ready");
     // The heap (scudo) zero-fills every allocation and gives freed pages back at once by default: in the replay, a
     // memset under each allocation and madvise churn (docs/nvn/android-perf/PLAN.md, phase 2). NX_MALLOC_TUNE=0: as
     // the system set it.
@@ -658,6 +665,7 @@ extern "C" void android_main(android_app* app) {
         nx::log("heap: zero-fill off (%d), page release delayed (%d)", zero, decay);
     }
     start_memory_guard();
+    nx::debug_start();  // the sampler and the test hooks (NX_DEBUG, NX_TEST_CRASH_AT)
     gpu_turbo();
     app->onAppCmd = on_cmd;
     app->onInputEvent = on_input;

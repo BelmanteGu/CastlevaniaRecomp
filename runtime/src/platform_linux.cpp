@@ -44,6 +44,7 @@
 #include <nx/runtime.h>
 
 #include "kernel.h"
+#include "debug_report.h"
 #include "platform.h"
 
 namespace nx {
@@ -555,6 +556,7 @@ namespace {
 
 void crash_handler(int sig, siginfo_t* info, void* uc) {
     if ((sig == SIGSEGV || sig == SIGBUS) && nx::plat::write_watch_fault(info->si_addr)) return;  // write_watch.cpp
+    if (nx::try_crash_recovery(sig, info->si_addr)) return;  // a fault inside the driver's pipeline compiler is absorbed
     Dl_info d{};
     uint64_t pc = uint64_t(static_cast<ucontext_t*>(uc)->uc_mcontext.gregs[REG_RIP]);
     dladdr(reinterpret_cast<void*>(pc), &d);

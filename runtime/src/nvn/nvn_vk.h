@@ -137,6 +137,9 @@ struct DeviceLimits {
     bool subgroup_known = false;
 };
 void read_device_limits(VkPhysicalDevice physical);
+// NX_DEBUG: the whole device in nx.log: driver, every limit and core feature, every extension, queues, heaps, which formats can
+// be sampled / rendered / blended (nvn_caps.cpp).
+void log_vulkan_report(VkPhysicalDevice physical, const std::vector<VkExtensionProperties>& extensions);
 const DeviceLimits& device_limits();
 // A stage's descriptor counts (nvn_pipeline.cpp, when a layout is built): warns once per kind past the device limit.
 void note_stage_descriptors(const char* shader, uint32_t uniform, uint32_t storage, uint32_t sampled, uint32_t samplers,

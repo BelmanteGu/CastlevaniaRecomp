@@ -2,9 +2,12 @@
 // descriptor and pipeline extensions (R3, P1), dynamic state, present timing (P2), and the memory types (R5: is there
 // a host-cached one for reading compute results back). Logged once, when the device is made.
 #include <atomic>
+#include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "nvn_vk.h"
 
@@ -104,6 +107,166 @@ void note_stage_descriptors(const char* shader, uint32_t uniform, uint32_t stora
             log("nvn/vk: WARNING: shader %s has %u %s in one stage, the device allows %u: its pipeline cannot be made", shader,
                 checks[k].used, checks[k].what, checks[k].limit);
         }
+}
+
+// NX_DEBUG: the device, all of it, in nx.log. What a phone that cannot run the game needs to be understood from the file
+// alone: which driver (name, version, build ids), which limits and features it has and lacks, which extensions, and which
+// formats it can sample, render to and blend. Read-only: queries only.
+void log_vulkan_report(VkPhysicalDevice physical, const std::vector<VkExtensionProperties>& extensions) {
+    auto has_ext = [&](const char* name) {
+        for (const VkExtensionProperties& e : extensions)
+            if (std::strcmp(e.extensionName, name) == 0) return true;
+        return false;
+    };
+    VkPhysicalDeviceProperties props{};
+    VkPhysicalDeviceDriverProperties drv{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+    VkPhysicalDeviceIDProperties ids{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
+    bool have_drv = false, have_ids = false;
+    p_vkGetPhysicalDeviceProperties(physical, &props);
+    if (p_vkGetPhysicalDeviceProperties2) {
+        VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+        have_ids = true;
+        p2.pNext = &ids;
+        if (props.apiVersion >= VK_API_VERSION_1_2 || has_ext("VK_KHR_driver_properties")) {
+            have_drv = true;
+            ids.pNext = &drv;
+        }
+        p_vkGetPhysicalDeviceProperties2(physical, &p2);
+    }
+    static const char* const types[] = {"other", "integrated GPU", "discrete GPU", "virtual GPU", "CPU"};
+    log("vkreport: device \"%s\" (%s), vendor %#x device %#x, API %u.%u.%u, driver version %#x (%u.%u.%u)", props.deviceName,
+        props.deviceType < 5 ? types[props.deviceType] : "?", props.vendorID, props.deviceID, VK_API_VERSION_MAJOR(props.apiVersion),
+        VK_API_VERSION_MINOR(props.apiVersion), VK_API_VERSION_PATCH(props.apiVersion), props.driverVersion,
+        props.driverVersion >> 22, (props.driverVersion >> 12) & 0x3ff, props.driverVersion & 0xfff);
+    if (have_drv)
+        log("vkreport: driver id %d \"%s\" info \"%s\" conformance %u.%u.%u.%u", int(drv.driverID), drv.driverName, drv.driverInfo,
+            drv.conformanceVersion.major, drv.conformanceVersion.minor, drv.conformanceVersion.subminor, drv.conformanceVersion.patch);
+    auto hex16 = [](const uint8_t* u) {
+        char b[40];
+        for (int k = 0; k < 16; k++) std::snprintf(b + 2 * k, 3, "%02x", u[k]);
+        return std::string(b);
+    };
+    log("vkreport: pipeline cache uuid %s%s%s%s%s", hex16(props.pipelineCacheUUID).c_str(), have_ids ? ", device uuid " : "",
+        have_ids ? hex16(ids.deviceUUID).c_str() : "", have_ids ? ", driver uuid " : "", have_ids ? hex16(ids.driverUUID).c_str() : "");
+
+    // Every limit the code could be near, six to a line.
+    const VkPhysicalDeviceLimits& l = props.limits;
+    std::string line;
+    int per = 0;
+    auto lim = [&](const char* name, uint64_t v) {
+        char one[96];
+        std::snprintf(one, sizeof one, "%s%s=%llu", line.empty() ? "" : " ", name, (unsigned long long)v);
+        line += one;
+        if (++per == 5) log("vkreport: limits: %s", line.c_str()), line.clear(), per = 0;
+    };
+#define LIM(x) lim(#x, l.x)
+    LIM(maxImageDimension1D), LIM(maxImageDimension2D), LIM(maxImageDimension3D), LIM(maxImageDimensionCube), LIM(maxImageArrayLayers),
+        LIM(maxTexelBufferElements), LIM(maxUniformBufferRange), LIM(maxStorageBufferRange), LIM(maxPushConstantsSize),
+        LIM(maxMemoryAllocationCount), LIM(maxSamplerAllocationCount), LIM(bufferImageGranularity), LIM(maxBoundDescriptorSets),
+        LIM(maxPerStageDescriptorSamplers), LIM(maxPerStageDescriptorUniformBuffers), LIM(maxPerStageDescriptorStorageBuffers),
+        LIM(maxPerStageDescriptorSampledImages), LIM(maxPerStageDescriptorStorageImages), LIM(maxPerStageResources),
+        LIM(maxDescriptorSetSamplers), LIM(maxDescriptorSetUniformBuffers), LIM(maxDescriptorSetUniformBuffersDynamic),
+        LIM(maxDescriptorSetStorageBuffers), LIM(maxDescriptorSetStorageBuffersDynamic), LIM(maxDescriptorSetSampledImages),
+        LIM(maxDescriptorSetStorageImages), LIM(maxVertexInputAttributes), LIM(maxVertexInputBindings),
+        LIM(maxVertexInputAttributeOffset), LIM(maxVertexInputBindingStride), LIM(maxVertexOutputComponents),
+        LIM(maxFragmentInputComponents), LIM(maxFragmentOutputAttachments), LIM(maxFragmentDualSrcAttachments),
+        LIM(maxFragmentCombinedOutputResources), LIM(maxComputeSharedMemorySize), LIM(maxComputeWorkGroupInvocations),
+        LIM(maxComputeWorkGroupSize[0]), LIM(maxComputeWorkGroupSize[1]), LIM(maxComputeWorkGroupSize[2]), LIM(maxDrawIndexedIndexValue),
+        LIM(maxDrawIndirectCount), LIM(maxViewports), LIM(maxFramebufferWidth), LIM(maxFramebufferHeight), LIM(maxFramebufferLayers),
+        LIM(maxColorAttachments), LIM(minMemoryMapAlignment), LIM(minTexelBufferOffsetAlignment), LIM(minUniformBufferOffsetAlignment),
+        LIM(minStorageBufferOffsetAlignment), LIM(nonCoherentAtomSize), LIM(optimalBufferCopyOffsetAlignment),
+        LIM(optimalBufferCopyRowPitchAlignment), LIM(framebufferColorSampleCounts), LIM(framebufferDepthSampleCounts),
+        LIM(sampledImageColorSampleCounts), LIM(timestampComputeAndGraphics);
+#undef LIM
+    if (!line.empty()) log("vkreport: limits: %s", line.c_str());
+    log("vkreport: limits: maxSamplerAnisotropy=%.1f maxSamplerLodBias=%.1f timestampPeriod=%.2f ns pointSizeRange=%.1f..%.1f", l.maxSamplerAnisotropy,
+        l.maxSamplerLodBias, l.timestampPeriod, l.pointSizeRange[0], l.pointSizeRange[1]);
+
+    // The core features, as two lists: the missing ones are what to look at.
+    static const char* const names[55] = {
+        "robustBufferAccess", "fullDrawIndexUint32", "imageCubeArray", "independentBlend", "geometryShader", "tessellationShader",
+        "sampleRateShading", "dualSrcBlend", "logicOp", "multiDrawIndirect", "drawIndirectFirstInstance", "depthClamp",
+        "depthBiasClamp", "fillModeNonSolid", "depthBounds", "wideLines", "largePoints", "alphaToOne", "multiViewport",
+        "samplerAnisotropy", "textureCompressionETC2", "textureCompressionASTC_LDR", "textureCompressionBC", "occlusionQueryPrecise",
+        "pipelineStatisticsQuery", "vertexPipelineStoresAndAtomics", "fragmentStoresAndAtomics", "shaderTessellationAndGeometryPointSize",
+        "shaderImageGatherExtended", "shaderStorageImageExtendedFormats", "shaderStorageImageMultisample",
+        "shaderStorageImageReadWithoutFormat", "shaderStorageImageWriteWithoutFormat", "shaderUniformBufferArrayDynamicIndexing",
+        "shaderSampledImageArrayDynamicIndexing", "shaderStorageBufferArrayDynamicIndexing", "shaderStorageImageArrayDynamicIndexing",
+        "shaderClipDistance", "shaderCullDistance", "shaderFloat64", "shaderInt64", "shaderInt16", "shaderResourceResidency",
+        "shaderResourceMinLod", "sparseBinding", "sparseResidencyBuffer", "sparseResidencyImage2D", "sparseResidencyImage3D",
+        "sparseResidency2Samples", "sparseResidency4Samples", "sparseResidency8Samples", "sparseResidency16Samples",
+        "sparseResidencyAliased", "variableMultisampleRate", "inheritedQueries"};
+    VkPhysicalDeviceFeatures f{};
+    p_vkGetPhysicalDeviceFeatures(physical, &f);
+    const VkBool32* flags = reinterpret_cast<const VkBool32*>(&f);
+    std::string on, off;
+    for (int k = 0; k < 55; k++) (flags[k] ? on : off) += std::string(on.empty() && flags[k] ? "" : off.empty() && !flags[k] ? "" : " ") + names[k];
+    log("vkreport: features present: %s", on.c_str());
+    log("vkreport: features MISSING: %s", off.c_str());
+
+    // All device extensions, sorted, so a missing or extra one is visible.
+    std::vector<std::string> ext_names;
+    for (const VkExtensionProperties& e : extensions) ext_names.push_back(std::string(e.extensionName) + "." + std::to_string(e.specVersion));
+    std::sort(ext_names.begin(), ext_names.end());
+    log("vkreport: %zu device extensions", ext_names.size());
+    line.clear();
+    for (const std::string& n : ext_names) {
+        if (line.size() + n.size() > 200) log("vkreport: ext: %s", line.c_str()), line.clear();
+        line += (line.empty() ? "" : " ") + n;
+    }
+    if (!line.empty()) log("vkreport: ext: %s", line.c_str());
+
+    // Queue families and memory heaps.
+    uint32_t nq = 0;
+    p_vkGetPhysicalDeviceQueueFamilyProperties(physical, &nq, nullptr);
+    std::vector<VkQueueFamilyProperties> qf(nq);
+    p_vkGetPhysicalDeviceQueueFamilyProperties(physical, &nq, qf.data());
+    for (uint32_t k = 0; k < nq; k++)
+        log("vkreport: queue family %u: %u queues, %s%s%s%s, timestamp bits %u", k, qf[k].queueCount, qf[k].queueFlags & VK_QUEUE_GRAPHICS_BIT ? "graphics " : "",
+            qf[k].queueFlags & VK_QUEUE_COMPUTE_BIT ? "compute " : "", qf[k].queueFlags & VK_QUEUE_TRANSFER_BIT ? "transfer " : "",
+            qf[k].queueFlags & VK_QUEUE_SPARSE_BINDING_BIT ? "sparse" : "", qf[k].timestampValidBits);
+    VkPhysicalDeviceMemoryProperties mp{};
+    p_vkGetPhysicalDeviceMemoryProperties(physical, &mp);
+    for (uint32_t k = 0; k < mp.memoryHeapCount; k++)
+        log("vkreport: memory heap %u: %llu MB%s", k, (unsigned long long)(mp.memoryHeaps[k].size >> 20),
+            mp.memoryHeaps[k].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT ? " device local" : "");
+
+    // What each format can do (optimal tiling): S sampled, L linear filter, C colour target, B blend, X storage, D depth/stencil
+    // target, T transfer source and destination. A format missing here is decoded or converted by the runtime.
+    struct F { VkFormat format; const char* name; };
+    static const F formats[] = {
+        {VK_FORMAT_R8_UNORM, "R8"}, {VK_FORMAT_R8G8_UNORM, "R8G8"}, {VK_FORMAT_R8G8B8A8_UNORM, "RGBA8"}, {VK_FORMAT_R8G8B8A8_SRGB, "RGBA8_SRGB"},
+        {VK_FORMAT_B8G8R8A8_UNORM, "BGRA8"}, {VK_FORMAT_B8G8R8A8_SRGB, "BGRA8_SRGB"}, {VK_FORMAT_A2B10G10R10_UNORM_PACK32, "A2B10G10R10"},
+        {VK_FORMAT_B10G11R11_UFLOAT_PACK32, "R11G11B10F"}, {VK_FORMAT_E5B9G9R9_UFLOAT_PACK32, "RGB9E5"}, {VK_FORMAT_R16_SFLOAT, "R16F"},
+        {VK_FORMAT_R16G16_SFLOAT, "RG16F"}, {VK_FORMAT_R16G16B16A16_SFLOAT, "RGBA16F"}, {VK_FORMAT_R32_SFLOAT, "R32F"},
+        {VK_FORMAT_R32G32B32A32_SFLOAT, "RGBA32F"}, {VK_FORMAT_R5G6B5_UNORM_PACK16, "R5G6B5"}, {VK_FORMAT_A1R5G5B5_UNORM_PACK16, "A1R5G5B5"},
+        {VK_FORMAT_A4B4G4R4_UNORM_PACK16, "A4B4G4R4"}, {VK_FORMAT_D16_UNORM, "D16"}, {VK_FORMAT_D32_SFLOAT, "D32F"},
+        {VK_FORMAT_D24_UNORM_S8_UINT, "D24S8"}, {VK_FORMAT_D32_SFLOAT_S8_UINT, "D32FS8"}, {VK_FORMAT_S8_UINT, "S8"},
+        {VK_FORMAT_BC1_RGBA_UNORM_BLOCK, "BC1"}, {VK_FORMAT_BC1_RGBA_SRGB_BLOCK, "BC1_SRGB"}, {VK_FORMAT_BC2_UNORM_BLOCK, "BC2"},
+        {VK_FORMAT_BC3_UNORM_BLOCK, "BC3"}, {VK_FORMAT_BC3_SRGB_BLOCK, "BC3_SRGB"}, {VK_FORMAT_BC4_UNORM_BLOCK, "BC4"},
+        {VK_FORMAT_BC5_UNORM_BLOCK, "BC5"}, {VK_FORMAT_BC6H_UFLOAT_BLOCK, "BC6H"}, {VK_FORMAT_BC7_UNORM_BLOCK, "BC7"},
+        {VK_FORMAT_BC7_SRGB_BLOCK, "BC7_SRGB"}, {VK_FORMAT_ASTC_4x4_UNORM_BLOCK, "ASTC4x4"}, {VK_FORMAT_ASTC_4x4_SRGB_BLOCK, "ASTC4x4_SRGB"},
+        {VK_FORMAT_ASTC_6x6_UNORM_BLOCK, "ASTC6x6"}, {VK_FORMAT_ASTC_8x8_UNORM_BLOCK, "ASTC8x8"}, {VK_FORMAT_ASTC_8x8_SRGB_BLOCK, "ASTC8x8_SRGB"},
+        {VK_FORMAT_ASTC_10x10_UNORM_BLOCK, "ASTC10x10"}, {VK_FORMAT_ASTC_10x10_SRGB_BLOCK, "ASTC10x10_SRGB"},
+        {VK_FORMAT_ETC2_R8G8B8A8_UNORM_BLOCK, "ETC2"}};
+    line.clear();
+    per = 0;
+    for (const F& fm : formats) {
+        VkFormatProperties fp{};
+        p_vkGetPhysicalDeviceFormatProperties(physical, fm.format, &fp);
+        const VkFormatFeatureFlags o = fp.optimalTilingFeatures;
+        char flagstr[16];
+        std::snprintf(flagstr, sizeof flagstr, "%s%s%s%s%s%s%s", o & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT ? "S" : "",
+                      o & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT ? "L" : "", o & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT ? "C" : "",
+                      o & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT ? "B" : "", o & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT ? "X" : "",
+                      o & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT ? "D" : "",
+                      (o & VK_FORMAT_FEATURE_TRANSFER_SRC_BIT) && (o & VK_FORMAT_FEATURE_TRANSFER_DST_BIT) ? "T" : "");
+        char one[64];
+        std::snprintf(one, sizeof one, "%s%s=%s", line.empty() ? "" : " ", fm.name, flagstr[0] ? flagstr : "-");
+        line += one;
+        if (++per == 6) log("vkreport: formats: %s", line.c_str()), line.clear(), per = 0;
+    }
+    if (!line.empty()) log("vkreport: formats: %s", line.c_str());
 }
 
 void log_device_caps(VkPhysicalDevice physical, const std::vector<VkExtensionProperties>& extensions) {

@@ -105,6 +105,7 @@ set(NX_RUNTIME_SOURCES
     runtime/src/memory.cpp
     runtime/src/kernel.cpp
     runtime/src/kernel_watch.cpp
+    runtime/src/debug_report.cpp
     runtime/src/ipc.cpp
     runtime/src/svc_am.cpp
     runtime/src/svc_misc.cpp
@@ -169,6 +170,7 @@ set(NX_RUNTIME_SOURCES
     runtime/src/nvn/nvn_spirv_clip.cpp
     runtime/src/nvn/nvn_spirv_interlock.cpp
     runtime/src/nvn/nvn_spirv_subgroup.cpp
+    runtime/src/nvn/nvn_spirv_shuffle.cpp
     runtime/src/nvn/nvn_present.cpp
     runtime/src/nvn/nvn_aa.cpp
     runtime/src/nvn/nvn_pipeline_cache.cpp

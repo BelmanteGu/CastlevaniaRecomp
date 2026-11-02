@@ -2,6 +2,11 @@
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
+#include <ctime>
+#include <filesystem>
+#if defined(__linux__)
+#include <sys/stat.h>
+#endif
 #include <fstream>
 #include <mutex>
 #include <string>
@@ -10,6 +15,7 @@
 
 #include <nx/runtime.h>
 
+#include "debug_report.h"
 #include "platform.h"
 
 namespace nx {
@@ -21,6 +27,35 @@ namespace {
 
 std::mutex g_log_lock;
 FILE* g_log_file = nullptr;
+bool g_log_time = false;  // NX_DEBUG / NX_LOG_TIME: "[seconds since the process loaded, thread id]" before each line
+
+// Debug builds keep every session's log: the previous session's nx.log is copied to <folder>/logs/session-<time>.log
+// before it is replaced (nx.log.prev holds only the last one, and a second try to open a game that fails to start would
+// overwrite the log of the first), and the oldest are removed past 12.
+#if defined(__linux__)
+void archive_previous_log(const std::string& file) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (!fs::exists(file, ec) || fs::file_size(file, ec) == 0) return;
+    struct stat st{};
+    if (::stat(file.c_str(), &st) != 0) return;
+    const fs::path dir = fs::path(file).parent_path() / "logs";
+    fs::create_directories(dir, ec);
+    char name[64];
+    std::tm tm{};
+    localtime_r(&st.st_mtime, &tm);
+    std::strftime(name, sizeof name, "session-%Y%m%d-%H%M%S.log", &tm);
+    fs::copy_file(file, dir / name, fs::copy_options::overwrite_existing, ec);
+    std::vector<std::string> names;
+    for (const auto& e : fs::directory_iterator(dir, ec))
+        if (e.is_regular_file(ec) && e.path().filename().string().rfind("session-", 0) == 0)
+            names.push_back(e.path().filename().string());
+    std::sort(names.begin(), names.end());
+    for (size_t k = 0; k + 12 < names.size(); k++) fs::remove(dir / names[k], ec);
+}
+#else
+void archive_previous_log(const std::string&) {}
+#endif
 
 std::vector<LoadedModule> g_modules;
 std::unordered_map<std::string, uint64_t> g_exports;
@@ -58,6 +93,8 @@ void log(const char* fmt, ...) {
         std::string def = plat::data_root() + "/../nx.log";
 #endif
         std::string file = path ? path : def;
+        g_log_time = debug_on() || std::getenv("NX_LOG_TIME");
+        if (debug_on()) archive_previous_log(file);
         // Keep the previous session's log (a problem report should survive reopening the game).
         std::remove((file + ".prev").c_str());
         std::rename(file.c_str(), (file + ".prev").c_str());
@@ -65,7 +102,10 @@ void log(const char* fmt, ...) {
     }
     plat::log_line(buf);
     if (g_log_file) {
-        std::fprintf(g_log_file, "%s\n", buf);
+        if (g_log_time)
+            std::fprintf(g_log_file, "[%8.3f t%lld] %s\n", uptime_s(), (long long)plat::current_thread_id(), buf);
+        else
+            std::fprintf(g_log_file, "%s\n", buf);
         std::fflush(g_log_file);
     }
 }
@@ -77,6 +117,7 @@ void fatal(const char* fmt, ...) {
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
     log("FATAL: %s", buf);
+    if (debug_on()) debug_crash_context(0);
     plat::exit_process(1);
 }
 
