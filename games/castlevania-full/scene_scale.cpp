@@ -267,7 +267,7 @@ void castlevania_scene_scale_install() {
     for (int k = 0; k < 2; k++) {
         Fn& r = m->table[kRender[k] / 4];
         if (!r) continue;
-        g_render_orig[k] = hook_original(m, kRender[k]), r = k ? render_wrap<1> : render_wrap<0>, rendered++;
+        g_render_orig[k] = hook_original(m, kRender[k], true), r = k ? render_wrap<1> : render_wrap<0>, rendered++;
     }
     if (rendered < 2) log("scene scale: only %d of 2 UniversalRenderPipeline.Render entries wrapped", rendered);
     log("scene scale: %.2f requested (0: the game's), URP upscaling filter %d, FSR sharpness %.2f (-1: the asset's); "

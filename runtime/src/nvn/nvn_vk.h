@@ -149,6 +149,8 @@ VkCommandBuffer frame_begin(bool replay);  // NX_ASYNC_GPU, replay: submits with
 VkSemaphore frame_acquire_semaphore();
 VkSemaphore frame_rendered_semaphore(uint32_t image);
 void frame_submit(VkSemaphore wait, VkSemaphore signal, std::vector<WriteBack> write_backs, bool wait_done);
+VkFence frame_last_fence();  // the fence of the last part frame_submit queued (VK_NULL_HANDLE if none)
+std::mutex& vk_queue_lock();  // vkQueueSubmit / vkQueuePresentKHR: the present thread shares the queue (nvn_vk.cpp)
 void frame_wait_all();
 uint64_t frame_upload_used();
 uint64_t frame_ring_size();  // the slots' upload ring (0: synchronous submits, no ring)

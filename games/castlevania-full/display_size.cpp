@@ -102,8 +102,8 @@ uint32_t render_height() {
     else v = plat::setting("render_height");
     if (v.empty()) return 0;
     unsigned h = 0;
-    if (std::sscanf(v.c_str(), "%u", &h) != 1 || h < 360 || h > 2160) {
-        log("display size: render_height '%s' not in 360..2160, ignored", v.c_str());
+    if (std::sscanf(v.c_str(), "%u", &h) != 1 || h < 144 || h > 2160) {
+        log("display size: render_height '%s' not in 144..2160, ignored", v.c_str());
         return 0;
     }
     return h & ~1u;

@@ -13,6 +13,7 @@
 #define T_NZCV 32
 #define T_RET 40
 #define T_IMM 48
+#define T_TAIL 56
     .text
     .p2align 4
 
@@ -223,8 +224,12 @@ back_to_guest:                      // x19 = t; the CPU's registers (as the C si
     LOAD_Q x17, x10
     ldr x10, [x17, #C_SP]
     mov sp, x10
+    ldr x16, [x19, #T_TAIL]         // a hook's tail call (native_tail_call): continue there, x30 still the caller
+    str xzr, [x19, #T_TAIL]
     LOAD_X x17
+    cbnz x16, 3f
     ret
+3:  br x16
     .size native_hle_gate, . - native_hle_gate
 
 // svc #n, from its stub (native_arm64.cpp stub_svc): the stub keeps x16, x17, x30 in a 48-byte frame under the guest's

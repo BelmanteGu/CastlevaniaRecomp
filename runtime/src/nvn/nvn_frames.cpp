@@ -39,6 +39,8 @@
 #include <tuple>
 #include <vector>
 
+#include <nx/game.h>
+
 #include "nvn_vk.h"
 #include "platform.h"
 #include "phase.h"
@@ -254,7 +256,11 @@ bool submit_part(VkCommandBuffer cb, VkFence fence, VkSemaphore wait, VkSemaphor
         si.pSignalSemaphores = &signal;
     }
     p_vkResetFences(vk_device(), 1, &fence);
-    VkResult r = p_vkQueueSubmit(vk_queue(), 1, &si, fence);
+    VkResult r;
+    {
+        std::lock_guard q(vk_queue_lock());
+        r = p_vkQueueSubmit(vk_queue(), 1, &si, fence);
+    }
     g_times.encode_ns += plat::monotonic_ns() - t0;
     if (r == VK_ERROR_DEVICE_LOST) gpu_hung("vkQueueSubmit");
     if (r != VK_SUCCESS) log("nvn/vk: vkQueueSubmit failed (%d)", int(r));
@@ -391,7 +397,13 @@ VkCommandBuffer frame_begin(bool replay) {
 // ---- pipelined: the split after the last dispatch ----------------------------------------------------------------
 
 size_t frame_plan_split(const std::vector<std::shared_ptr<CmdList>>& lists) {
-    static const bool off = std::getenv("NX_PIPELINED_NO_SPLIT") != nullptr;
+    // Castlevania: off by default. Split, the HUD's tarot card drew white on the Galaxy A32 (Mali-G52): a texture the
+    // first part renders is read by the second without the order the single submit gives (2026-12-02, a32-performance).
+    // NX_PIPELINED_NO_SPLIT=0 / 1 overrides.
+    static const bool off = [] {
+        if (const char* e = std::getenv("NX_PIPELINED_NO_SPLIT")) return e[0] != '0';
+        return game::is_castlevania();
+    }();
     g_plan_dispatches = g_seen_dispatches = 0;
     g_chunking = g_chunk_draws && g_current, g_chunk_from = UINT64_MAX;  // not with the profile (not called then)
     // NX_COMPUTE_SEPARATE's write-backs are not counted by written_bind_count(): such a submit is waited for whole.
@@ -448,6 +460,15 @@ VkSemaphore frame_rendered_semaphore(uint32_t image) {
     return g_rendered[image];
 }
 
+namespace {
+VkFence g_last_fence = VK_NULL_HANDLE;
+}
+VkFence frame_last_fence() { return g_last_fence; }
+std::mutex& vk_queue_lock() {
+    static std::mutex m;
+    return m;
+}
+
 void frame_submit(VkSemaphore wait, VkSemaphore signal, std::vector<WriteBack> write_backs, bool wait_done) {
     if (!g_current) return;
     Slot& s = *g_current;
@@ -459,6 +480,7 @@ void frame_submit(VkSemaphore wait, VkSemaphore signal, std::vector<WriteBack> w
     if (s.ok) gpu_busy_part_end(uint32_t(&s - g_slots), s.part, s.cbs[s.part]);
     const bool has_last = s.ok && submit_part(s.cbs[s.part], s.fences[s.part], wait, signal);
     if (has_last) s.queued |= 1u << s.part;
+    g_last_fence = has_last ? s.fences[s.part] : VK_NULL_HANDLE;
     if (!s.queued) return;  // nothing ran: no results to copy back, the slot stays free
     s.serial = ++g_submitted;
     s.ring_end = g_head;

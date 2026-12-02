@@ -140,7 +140,7 @@ final class Props {
         handheld.explicit = true;
         arrayList.add(handheld);
         // Unset: the console mode's own size (720 handheld, 1080 docked, as wide as the phone's aspect).
-        arrayList.add(cfg("render_height", T_IMAGE, "render_height", null, a(null, "540", "720", "900", "1080"), a("Console mode's own", "540p (light)", "720p", "900p", "1080p (sharp)"), a("O do modo do console", "540p (leve)", "720p", "900p", "1080p (nítido)"), true, false, false, null, "games/castlevania-full/display_size.cpp:plat::setting(\"render_height\")"));
+        arrayList.add(cfg("render_height", T_IMAGE, "render_height", null, a("360", null, "144", "240", "540", "720", "900", "1080"), a("360p (default: 30 fps on a Galaxy A32)", "Console mode's own", "144p (test)", "240p (test)", "540p (light)", "720p", "900p", "1080p (sharp)"), a("360p (padrão: 30 fps no Galaxy A32)", "O do modo do console", "144p (teste)", "240p (teste)", "540p (leve)", "720p", "900p", "1080p (nítido)"), true, false, false, null, "games/castlevania-full/display_size.cpp:plat::setting(\"render_height\")"));
         arrayList.add(cfg("scene_scale", T_IMAGE, "scene_scale", null, a(null, "0.5", "0.6", "0.7", "0.8", "0.9", "1.0"), a("Game default", "0.5", "0.6", "0.7", "0.8", "0.9", "1.0"), a("Padrão do jogo", "0.5", "0.6", "0.7", "0.8", "0.9", "1.0"), true, false, false, null, "games/castlevania/display_size.cpp:plat::setting(\"scene_scale\")"));
         Kind kind = Kind.TOGGLE;
         Store store = Store.CONFIG;
@@ -153,6 +153,8 @@ final class Props {
         arrayList.add(cfg("display_res", T_IMAGE, "NX_DISPLAY_RES", null, a(null, "0", "1920x1080", "2560x1080"), a("Phone's aspect", "Original 16:9", "1920x1080", "2560x1080 (21:9)"), a("Proporção do aparelho", "16:9 original", "1920x1080", "2560x1080 (21:9)"), true, true, true, null, "games/castlevania/display_size.cpp:getenv(\"NX_DISPLAY_RES\")"));
         arrayList.add(cfg("render_scale", T_IMAGE, "render_scale", null, a(null, "0.5", "0.67", "0.75", "1"), a("GPU default", "0.5x", "0.67x", "0.75x", "1x"), a("Padrão da GPU", "0,5x", "0,67x", "0,75x", "1x"), true, true, true, null, "runtime/src/platform_android.cpp:setting(\"render_scale\")"));
         arrayList.add(cfg("fps_cap", T_PERF, "NX_FPS_CAP", null, a(null, "30", "40", "45", "60"), a("No limit", "30", "40", "45", "60"), a("Sem limite", "30", "40", "45", "60"), true, false, false, null, "runtime/src/nvn/nvn_queue.cpp:getenv(\"NX_FPS_CAP\")"));
+        arrayList.add(cfg("native", T_PERF, "NX_NATIVE", "1", a("1", "0"), a("Native ARM64 (fast, default)", "Recompiled (fallback)"), a("ARM64 nativo (rápido, padrão)", "Recompilado (alternativa)"), true, false, false, null, "runtime/src/native_arm64.cpp:getenv(\"NX_NATIVE\")"));
+        arrayList.add(cfg("frameskip", T_PERF, "NX_FRAMESKIP", "0", a("0", "1", "2"), a("Off", "1 (draw every 2nd frame)", "2 (every 3rd)"), a("Desligado", "1 (desenha 1 de cada 2)", "2 (1 de cada 3)"), true, false, false, null, "runtime/src/nvn/nvn_vk.cpp:frameskip()"));
         Prop pipelined = cfg("pipelined", T_PERF, "NX_PIPELINED", "2", a("0", "2", "3", "4"), a("0 (synchronous)", "2 (default)", "3", "4"), a("0 (síncrono)", "2 (padrão)", "3", "4"), true, false, false, null, "runtime/src/nvn/nvn_frames.cpp:getenv(\"NX_PIPELINED\")");
         pipelined.explicit = true;  // unset is synchronous on Android (nvn_frames.cpp pipelined()), not 2
         arrayList.add(pipelined);

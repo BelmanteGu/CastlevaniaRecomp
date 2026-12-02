@@ -115,6 +115,7 @@ uint32_t uniform_read_end(const ShaderInfo* s, uint32_t set, uint32_t binding); 
 // private variables holding (0, 0, 0, 1), Maxwell's value for them (nvn_spirv_patch.cpp).
 bool resize_shared_memory(const std::vector<uint32_t>& in, uint32_t bytes, std::vector<uint32_t>& out);
 bool default_unwritten_inputs(const std::vector<uint32_t>& in, uint32_t locations, std::vector<uint32_t>& out);
+bool shuffle_to_quad(const std::vector<uint32_t>& in, std::vector<uint32_t>& out);  // nvn_spirv_quad.cpp
 // The fragment input locations `vs` does not write (0 without both stages).
 uint32_t unwritten_inputs(const ShaderInfo* vs, const ShaderInfo* fs);
 // The code of a stage's module: its SPIR-V with every patch above that applies (`kinds` as patch_int_inputs, or

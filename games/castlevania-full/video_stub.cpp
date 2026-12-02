@@ -168,7 +168,7 @@ void castlevania_video_stub_install() {
         log("video stub: VideoController.Update not in the table, NOT installed");
         return;
     }
-    g_update_orig = hook_original(m, kUpdate);
+    g_update_orig = hook_original(m, kUpdate, true);
     slot = update;
     log("video stub: installed (Extractor HLE + VideoController.Update at main+%llx)", (unsigned long long)kUpdate);
 }

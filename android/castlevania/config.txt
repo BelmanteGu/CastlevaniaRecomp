@@ -6,9 +6,10 @@
 # Memory guard: unset = 60% of the phone's RAM (NX_MEM_LIMIT_GB=<GB> to change it).
 NX_HANDHELD=1
 NX_PIPELINED=2
+NX_NATIVE=1
 NX_AFFINITY=3
 NX_CASTLEVANIA_BUFFER_TEXTURE=1
 NX_CASTLEVANIA_DEPTH_MODE=1
 # Picture (resolution-aa-1610.md, run P5d): the frame at 1080 lines, 1:1 with a 1080p-class screen (the game asks 720 in
 # handheld mode); the scene at the game's 0.7 + FXAA (on by default on Android). Options > Image changes both.
-render_height=1080
+render_height=360

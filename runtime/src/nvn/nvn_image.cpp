@@ -1,5 +1,6 @@
 // The VkImage behind an NVN texture, and its layout transitions (split from nvn_vk.cpp). Under the GPU lock.
 #include <algorithm>
+#include <nx/game.h>
 #include <cstdlib>
 #include <map>
 #include <memory>
@@ -194,7 +195,13 @@ GpuImage* image_of(uint64_t guest) {
     {
         VkFormatProperties fp{};
         p_vkGetPhysicalDeviceFormatProperties(vk_physical(), ci.format, &fp);
-        img->storage = !compressed && !aspect && (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT);
+        // NX_IMAGE_STORAGE=0: no STORAGE usage (an experiment for Mali's framebuffer compression, AFBC). Not the
+        // default: without it the HUD's tarot card drew white on the Galaxy A32 (2026-12-02), and the A32 ran no faster.
+        static const bool storage_ok = [] {
+            const char* e = std::getenv("NX_IMAGE_STORAGE");
+            return !(e && e[0] == '0');
+        }();
+        img->storage = storage_ok && !compressed && !aspect && (fp.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT);
         if (img->storage) ci.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
     }
     ci.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;

@@ -67,6 +67,7 @@ namespace {
 struct OrigEnt {
     uint64_t addr = 0;
     Fn rec = nullptr;
+    bool tail = false;
     std::atomic<uint64_t> tramp{0};  // native_sync_hooks: the moved first instruction + a branch back
 };
 constexpr int kOrigN = 16;
@@ -77,8 +78,11 @@ template <int N>
 void orig_fn(CPU& c) {
     OrigEnt& e = g_orig[N];
     uint64_t t = e.tramp.load(std::memory_order_acquire);
-    if (t) native_call(c, t);
-    else e.rec(c);  // not redirected (recompiled mode, or an entry that could not move): the recompiled function
+    if (t) {
+        if (!(e.tail && native_tail_call(t))) native_call(c, t);
+    } else {
+        e.rec(c);
+    }  // not redirected (recompiled mode, or an entry that could not move): the recompiled function
 }
 template <int... N>
 constexpr std::array<Fn, sizeof...(N)> orig_table(std::integer_sequence<int, N...>) {
@@ -87,13 +91,14 @@ constexpr std::array<Fn, sizeof...(N)> orig_table(std::integer_sequence<int, N..
 const std::array<Fn, kOrigN> g_orig_fns = orig_table(std::make_integer_sequence<int, kOrigN>{});
 }  // namespace
 
-Fn hook_original(const LoadedModule* m, uint64_t off) {
+Fn hook_original(const LoadedModule* m, uint64_t off, bool tail) {
     Fn rec = m->table[off / 4];
     if (!native_wanted() || !rec) return rec;
     int k = g_orig_n.fetch_add(1);
     if (k >= kOrigN) fatal("native: more than %d hooked functions", kOrigN);
     g_orig[k].addr = m->base + off;
     g_orig[k].rec = rec;
+    g_orig[k].tail = tail;
     return g_orig_fns[size_t(k)];
 }
 
@@ -107,8 +112,11 @@ struct NativeThread {  // native_gate.S: the offsets
     uint64_t nzcv = 0;      // +32
     uint64_t gate_ret = 0;  // +40
     uint64_t svc_imm = 0;   // +48
+    uint64_t tail = 0;      // +56: where the current HLE gate continues instead of returning (0: returns)
+    int hle_depth = 0;      // HLE gates in progress on this thread (a tail call belongs to the innermost)
 };
-static_assert(offsetof(NativeThread, nzcv) == 32 && offsetof(NativeThread, svc_imm) == 48, "native_gate.S offsets");
+static_assert(offsetof(NativeThread, nzcv) == 32 && offsetof(NativeThread, svc_imm) == 48 &&
+              offsetof(NativeThread, tail) == 56, "native_gate.S offsets");
 static_assert(offsetof(CPU, v) == 256 && offsetof(CPU, x) == 0, "native_gate.S: the CPU layout");
 
 struct NativeTabEnt {
@@ -207,8 +215,19 @@ void native_call(CPU& c, uint64_t addr) {
 extern "C" void native_hle_c(nx::NativeThread* t, uint32_t index) {
     nx::CPU& c = *t->cpu;
     nx::nzcv_to_flags(c, t->nzcv);
+    t->tail = 0;
+    t->hle_depth++;
     nx::hle_dispatch_index(c, index);
+    t->hle_depth--;
     t->nzcv = nx::native_flags(c);
+}
+
+bool nx::native_tail_call(uint64_t target) {
+    if (!g_native_mode) return false;
+    NativeThread* t = this_thread();
+    if (t->hle_depth <= 0) return false;  // not inside a gate (a host thread calling a hook): a plain call
+    t->tail = target;
+    return true;
 }
 
 extern "C" void native_svc_c(nx::NativeThread* t) {
@@ -539,6 +558,7 @@ void native_sync_hooks() {
 #else  // not an Android arm64 build: the recompiled code only
 
 void native_call(CPU&, uint64_t) { fatal("native mode is Android arm64 only"); }
+bool native_tail_call(uint64_t) { return false; }
 void native_prepare(const std::vector<LoadedModule>&) {}
 void native_sync_hooks() {}
 
