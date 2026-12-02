@@ -100,6 +100,7 @@ struct ThreadStart {
 static void* thread_entry(void* p) {
     ThreadStart s = *static_cast<ThreadStart*>(p);
     delete static_cast<ThreadStart*>(p);
+    place_other_thread();  // frame_stats.cpp: the guest's threads start on the little cores (two-cluster phones)
     s.fn(s.arg);
     return nullptr;
 }

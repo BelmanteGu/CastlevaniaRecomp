@@ -9,7 +9,10 @@
 //     1.1.0's (Render overloads 0xa0 apart, get_asset 0x1080 after; Update / OnPrepareCompleted 0x4d0); Runtime::Invoke
 //     by its catch of Il2CppExceptionWrapper with the landing pad at +0x64, as in 1.1.0; the native Unity code (display
 //     size) is 1.1.0's moved by -0xd260, checked on each one (the width / height getters, the return addresses after
-//     their blr, the size table's 0x500); the sdk is byte-identical (md5 cfe284c3).
+//     their blr, the size table's 0x500); the sdk is byte-identical (md5 cfe284c3). The two class slots (RenderScaleManager,
+//     UniversalRenderPipelineAsset) are what the game's own code loads (adrp + ldr in RenderScaleManager.Init /
+//     SetRenderScale): a pointer to the metadata cell that holds the class; script.json gives the cell itself, one level
+//     less, which read another class (-nan statics, a crash with NX_SCENE_SCALE; 2026-12-02).
 #pragma once
 #include <cstdint>
 
