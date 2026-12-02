@@ -34,7 +34,11 @@
 
 #include "kernel.h"
 
-void main_0055B7D0_orig(nx::CPU& c);
+#include "build.h"
+
+// Runtime::Invoke of each update (build.h), wrapped with --hook-wrap: only the loaded update's exists (weak).
+void main_0055B7D0_orig(nx::CPU& c) __attribute__((weak));  // 1.1.0
+void main_0054E570_orig(nx::CPU& c) __attribute__((weak));  // v131072
 
 namespace nx {
 
@@ -46,7 +50,7 @@ struct GuestThrow {
 
 thread_local int t_frames = 0;
 std::atomic<uint64_t> g_caught{0};
-constexpr uint64_t kWrapperTypeinfo = 0x689f9f8;  // typeinfo of Il2CppExceptionWrapper, in main (demo: 0x686c9f8)
+#define kWrapperTypeinfo (cv_build().wrapper_typeinfo)  // build.h: per update  // typeinfo of Il2CppExceptionWrapper, in main (demo: 0x686c9f8)
 
 // main was generated with --landing-pads and the jumpto entry was patched: the SDK's unwinder handles every throw.
 bool g_guest_unwind = false;
@@ -187,11 +191,11 @@ void castlevania_eh_install() {
 
 }  // namespace nx
 
-void nx_hook_main_0055B7D0(nx::CPU& c) {
+static void invoke_hook(nx::CPU& c, void (*orig)(nx::CPU&)) {
     using namespace nx;
     const uint64_t exc = c.x[3];
     if (!exc || !capture_on()) {
-        main_0055B7D0_orig(c);
+        orig(c);
         return;
     }
     uint64_t saved_x[13];
@@ -200,7 +204,7 @@ void nx_hook_main_0055B7D0(nx::CPU& c) {
     std::memcpy(saved_v, &c.v[8], sizeof saved_v);
     t_frames++;
     try {
-        main_0055B7D0_orig(c);
+        orig(c);
         t_frames--;
     } catch (const GuestThrow& t) {
         t_frames--;
@@ -217,3 +221,6 @@ void nx_hook_main_0055B7D0(nx::CPU& c) {
         throw;
     }
 }
+
+void nx_hook_main_0055B7D0(nx::CPU& c) { invoke_hook(c, main_0055B7D0_orig); }  // 1.1.0
+void nx_hook_main_0054E570(nx::CPU& c) { invoke_hook(c, main_0054E570_orig); }  // v131072

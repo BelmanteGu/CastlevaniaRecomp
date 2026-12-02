@@ -32,12 +32,14 @@
 
 #include <nx/runtime.h>
 
+#include "build.h"
+
 namespace nx {
 namespace {
 
 // The demo (games/castlevania/font.cpp) differs only here.
-constexpr uint64_t kGetPlatform = 0x4dec200;              // UnityEngine.Application::get_platform (icall wrapper)
-constexpr uint64_t kIsRuntimePlatformSwitch = 0x1f60790;  // PlatformPolicy::IsRuntimePlatformSwitch
+#define kGetPlatform (cv_build().get_platform)  // build.h: per update              // UnityEngine.Application::get_platform (icall wrapper)
+#define kIsRuntimePlatformSwitch (cv_build().is_platform_switch)  // PlatformPolicy::IsRuntimePlatformSwitch
 constexpr const char kIcallName[] = "UnityEngine.Application::get_platform()";
 constexpr uint64_t kSwitch = 32, kWindowsPlayer = 2;  // UnityEngine.RuntimePlatform
 
@@ -111,6 +113,10 @@ void get_platform(CPU& c) {
 
 // From game::after_init: main is loaded, IL2CPP not started (the slot is still 0).
 void castlevania_font_install() {
+    if (!cv_build().known) {
+        log("font: unknown update of the game, NOT installed");
+        return;
+    }
     if (const char* e = std::getenv("NX_SWITCH_FONT"); e && e[0] && e[0] != '0') {
         log("font: NX_SWITCH_FONT set, the Switch's Noto Sans stays");
         return;

@@ -50,6 +50,8 @@
 
 #include "platform.h"
 
+#include "build.h"
+
 namespace nx {
 bool castlevania_size_table_wrapped();  // below
 namespace nvn {
@@ -61,11 +63,14 @@ namespace {
 
 // The full game's main (demo: 0xD37234, 0xBC37FC / 0xD373C0, 0xCA6BFC / 0xCA6C04, 0x724B3C0, 0xD4C768 / 0xD4C800 /
 // 0xD4C9CC).
-constexpr uint64_t kSizeTable = 0xD3A574;
-constexpr uint64_t kSurfaceCreate = 0xBC6B3C, kSurfaceLr = 0xD3A700;
-constexpr uint64_t kGetWidth = 0xCA9F3C, kGetHeight = 0xCA9F44, kFieldW = 0xc0, kFieldH = 0xc4;
-constexpr uint64_t kScreenObject = 0x7280B40;  // the global main+0x86E460 returns (for the log)
-constexpr uint64_t kWindowTextureLr[] = {0xD4FAA8, 0xD4FB40, 0xD4FD0C};
+#define kSizeTable (cv_build().size_table)  // build.h: per update
+#define kSurfaceCreate (cv_build().surface_create)
+#define kSurfaceLr (cv_build().surface_lr)
+#define kGetWidth (cv_build().get_width)
+#define kGetHeight (cv_build().get_height)
+constexpr uint64_t kFieldW = 0xc0, kFieldH = 0xc4;
+#define kScreenObject (cv_build().screen_object)  // the global main+0x86E460 returns (for the log)
+#define kWindowTextureLr (cv_build().window_texture_lr)
 
 struct Target {
     bool on = false;
@@ -242,6 +247,10 @@ NX_HLE("nvnTextureBuilderSetSize2D", texture_builder_set_size_2d);
 
 // From game::after_init: the function table exists by then. The size is resolved at the first hook call.
 void castlevania_display_size_install() {
+    if (!cv_build().known) {
+        log("display size: unknown update of the game, NOT installed");
+        return;
+    }
     const LoadedModule* m = module_at(find_symbol("nnMain"));
     if (!m || !m->table) {
         log("display size: main table not found, nothing hooked");
@@ -274,16 +283,17 @@ void castlevania_display_size_install() {
 // what the startup resolution list (from the table) stored, and the resize check rewrites the backbuffer size and the
 // crop from them.
 #if defined(__ELF__)
-void main_00D3A574_orig(nx::CPU& c) __attribute__((weak));
+void main_00D3A574_orig(nx::CPU& c) __attribute__((weak));  // 1.1.0
+void main_00D2D314_orig(nx::CPU& c) __attribute__((weak));  // v131072 (build.h)
 
 namespace nx {
-bool castlevania_size_table_wrapped() { return &main_00D3A574_orig != nullptr; }
+bool castlevania_size_table_wrapped() { return &main_00D3A574_orig != nullptr || &main_00D2D314_orig != nullptr; }
 }
 
 // void SizeTable(int* w, int* h): the original writes 1280x720 or 1920x1080.
-void nx_hook_main_00D3A574(nx::CPU& c) {
+static void size_table_hook(nx::CPU& c, void (*orig)(nx::CPU&)) {
     const uint64_t pw = c.x[0], ph = c.x[1];
-    main_00D3A574_orig(c);
+    orig(c);
     if (pw < 0x100000000ull || ph < 0x100000000ull || !nx::g_main) return;
     uint32_t w = nx::ld<uint32_t>(pw), h = nx::ld<uint32_t>(ph);
     uint32_t ow = w, oh = h;
@@ -293,6 +303,8 @@ void nx_hook_main_00D3A574(nx::CPU& c) {
     nx::st<uint32_t>(pw, w);
     nx::st<uint32_t>(ph, h);
 }
+void nx_hook_main_00D3A574(nx::CPU& c) { size_table_hook(c, main_00D3A574_orig); }  // 1.1.0
+void nx_hook_main_00D2D314(nx::CPU& c) { size_table_hook(c, main_00D2D314_orig); }  // v131072
 #else
 namespace nx {
 bool castlevania_size_table_wrapped() { return false; }

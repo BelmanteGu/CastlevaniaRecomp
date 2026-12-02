@@ -49,19 +49,29 @@
 
 #include "platform.h"
 
+#include "build.h"
+
 namespace nx {
 bool castlevania_urp_tier_wanted();               // urp_tier.cpp
 void castlevania_urp_tier_apply(uint64_t asset);  // urp_tier.cpp
 namespace {
 
-constexpr uint64_t kInit = 0x1F31670, kSetRenderScale = 0x1F31B30, kClassSlot = 0x6BEFC90;
+#define kInit (cv_build().rsm_init)  // build.h: per update
+#define kSetRenderScale (cv_build().rsm_set_render_scale)
+#define kClassSlot (cv_build().rsm_class_slot)
 constexpr uint64_t kStatics = 0xb8, kCctorDone = 0xe0;
-constexpr uint64_t kGetNames = 0x4E064B0, kAssetAt = 0x4E06320, kCurrentRp = 0x4E7A8C0, kDefaultRp = 0x4E7AA40;
-constexpr uint64_t kUrpClassSlot = 0x6BE15D0, kRenderScaleField = 0x60, kFilterField = 0x64;
+#define kGetNames (cv_build().qs_get_names)
+#define kAssetAt (cv_build().qs_asset_at)
+#define kCurrentRp (cv_build().gs_current_rp)
+#define kDefaultRp (cv_build().gs_default_rp)
+#define kUrpClassSlot (cv_build().urp_asset_class_slot)
+constexpr uint64_t kRenderScaleField = 0x60, kFilterField = 0x64;
 constexpr uint64_t kFsrOverrideField = 0x68, kFsrSharpField = 0x6c;
-constexpr uint64_t kGetAsset = 0x4CA9EC0;                  // UniversalRenderPipeline.get_asset (static)
-constexpr uint64_t kRender[2] = {0x4CA8E40, 0x4CA8EE0};    // UniversalRenderPipeline.Render (Camera[] / List<Camera>)
-constexpr uint64_t kPixelWidth = 0x4DF0890, kPixelHeight = 0x4DF08E0, kTargetTexture = 0x4DF09D0;  // Camera
+#define kGetAsset (cv_build().urp_get_asset)                  // UniversalRenderPipeline.get_asset (static)
+#define kRender (cv_build().urp_render)    // UniversalRenderPipeline.Render (Camera[] / List<Camera>)
+#define kPixelWidth (cv_build().cam_pixel_width)
+#define kPixelHeight (cv_build().cam_pixel_height)
+#define kTargetTexture (cv_build().cam_target_texture)  // Camera
 
 uint64_t g_main = 0;
 Fn g_init_orig = nullptr;
@@ -230,6 +240,10 @@ void render_wrap(CPU& c) {
 
 // From game::after_init (the function table exists by then).
 void castlevania_scene_scale_install() {
+    if (!cv_build().known) {
+        log("scene scale: unknown update of the game, NOT installed");
+        return;
+    }
     g_scale = requested_scale();
     read_urp_options();
     if (g_scale <= 0 && g_filter < 0 && g_fsr_sharp < 0 && !castlevania_urp_tier_wanted()) {
@@ -272,10 +286,11 @@ void castlevania_scene_scale_install() {
 // reference, as display_size.cpp's size table). Modes (URP 14 AntialiasingMode): 1 FXAA (FinalPost _FXAA), 2 SMAA
 // (SubpixelMorphologicalAntialiasing, presets low/medium/high); both are compiled into this build.
 #if defined(__ELF__)
-void main_04CAF250_orig(nx::CPU& c) __attribute__((weak));
+void main_04CAF250_orig(nx::CPU& c) __attribute__((weak));  // 1.1.0
+void main_04C37FF0_orig(nx::CPU& c) __attribute__((weak));  // v131072 (build.h)
 
 namespace nx {
-bool castlevania_urp_aa_hooked() { return &main_04CAF250_orig != nullptr; }
+bool castlevania_urp_aa_hooked() { return &main_04CAF250_orig != nullptr || &main_04C37FF0_orig != nullptr; }
 namespace {
 // -1: untouched; else mode | quality << 8.
 int urp_aa() {
@@ -294,15 +309,17 @@ int urp_aa() {
 }  // namespace
 }  // namespace nx
 
-void nx_hook_main_04CAF250(nx::CPU& c) {
+static void urp_aa_hook(nx::CPU& c, void (*orig)(nx::CPU&)) {
     const int aa = nx::urp_aa();
     const uint64_t data = c.x[1];
     if (aa >= 0 && data > 0x100000000ull) {
         nx::st<int32_t>(data + 0x50, aa & 0xff);
         nx::st<int32_t>(data + 0x54, aa >> 8);
     }
-    main_04CAF250_orig(c);
+    orig(c);
 }
+void nx_hook_main_04CAF250(nx::CPU& c) { urp_aa_hook(c, main_04CAF250_orig); }  // 1.1.0
+void nx_hook_main_04C37FF0(nx::CPU& c) { urp_aa_hook(c, main_04C37FF0_orig); }  // v131072
 #else
 namespace nx {
 bool castlevania_urp_aa_hooked() { return false; }

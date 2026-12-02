@@ -27,6 +27,8 @@
 
 #include "platform.h"
 
+#include "build.h"
+
 namespace nx {
 
 bool castlevania_video_enabled();                 // video_libmovie.cpp (the demo's, included)
@@ -37,7 +39,9 @@ void castlevania_video_track_config(CPU& c);      //
 namespace {
 
 // The full game's main (the demo's: 0x1F66470, 0x1F66940, 0x510BEC0; game.cpp has the table).
-constexpr uint64_t kUpdate = 0x1F69250, kOnPrepareCompleted = 0x1F69720, kInvokeLoopPoint = 0x5130060;
+#define kUpdate (cv_build().video_update)  // build.h: per update
+#define kOnPrepareCompleted (cv_build().video_on_prepare)
+#define kInvokeLoopPoint (cv_build().video_loop_point)
 constexpr uint64_t kState = 0x8c, kPlayer = 0x38;
 
 Fn g_update_orig = nullptr;
@@ -144,6 +148,10 @@ NX_HLE("_ZN5movie9Extractor21GetTrackConfigurationEiPNS_9MediaDataE", extractor_
 
 // From game::after_init: the function table exists by then.
 void castlevania_video_stub_install() {
+    if (!cv_build().known) {
+        log("video stub: unknown update of the game, NOT installed");
+        return;
+    }
     if (std::getenv("NX_NO_VIDEO_STUB")) return;
     if (castlevania_video_enabled()) {
         log("video stub: not installed (NX_VIDEO=1: the clips are decoded, Unity raises its own events)");

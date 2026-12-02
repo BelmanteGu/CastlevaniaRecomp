@@ -23,9 +23,10 @@
 // main.npdm: system resource size 16 MiB, main thread stack 1 MiB. Modules: main, sdk; subsdk0 is not loaded.
 // Data (never in the repository): private/castlevania-full/{analysis,extract/romfs,spirv,user}.
 //
-// Regenerate main with every hook, or nx_hook_main_* are undefined at link time:
-//   python -m recomp <exefs>/main <gen>/main --name main --base 0x4000000000 --hook-wrap 0x55b7d0 --landing-pads
-// (add 0xd3a574 after 0x55b7d0 for the widescreen size table hook, display_size.cpp; it links either way)
+// Regenerate main with the hooks of its update (build.h has both builds' addresses; the hooks link either way, weak):
+//   1.1.0:   python -m recomp <exefs>/main <gen>/main --name main --base 0x4000000000 --hook-wrap 0x55b7d0 0xd3a574 0x4caf250 --landing-pads
+//   v131072: python -m recomp <exefs>/main <gen>/main --name main --base 0x4000000000 --hook-wrap 0x54e570 0xd2d314 0x4c37ff0 --landing-pads
+// (Runtime::Invoke, the widescreen size table of display_size.cpp, URP's camera data of scene_scale.cpp)
 #include <cstdlib>
 #include <cstring>
 

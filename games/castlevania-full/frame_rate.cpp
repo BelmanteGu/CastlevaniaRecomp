@@ -25,13 +25,15 @@
 
 #include <nx/runtime.h>
 
+#include "build.h"
+
 namespace nx {
 int target_fps();  // runtime/src/hle_vi.cpp
 
 namespace {
 
 // The demo (games/castlevania/frame_rate.cpp, wrapper at main+0x4dd02a0) differs only here.
-constexpr uint64_t kSetTargetFrameRate = 0x4dec160;  // UnityEngine.Application::set_targetFrameRate (wrapper)
+#define kSetTargetFrameRate (cv_build().set_target_frame_rate)  // build.h: per update  // UnityEngine.Application::set_targetFrameRate (wrapper)
 constexpr const char kIcallName[] = "UnityEngine.Application::set_targetFrameRate(System.Int32)";
 
 uint64_t g_slot = 0, g_name = 0, g_resolve = 0, g_native = 0;
@@ -91,6 +93,10 @@ void set_target_frame_rate(CPU& c) {
 
 // From game::after_init: main is loaded, IL2CPP not started (the slot is still 0).
 void castlevania_frame_rate_install() {
+    if (!cv_build().known) {
+        log("frame rate: unknown update of the game, NOT installed");
+        return;
+    }
     if (target_fps() <= 0) return;
     const LoadedModule* m = module_at(find_symbol("nnMain"));
     if (!m) {
