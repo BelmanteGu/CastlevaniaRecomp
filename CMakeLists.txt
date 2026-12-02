@@ -20,6 +20,7 @@ else()
     set(NX_GEN_DEFAULT "${CMAKE_SOURCE_DIR}/private/${NX_GAME}/gen")
 endif()
 set(NX_GEN_DIR "${NX_GEN_DEFAULT}" CACHE PATH "Recompiled module sources")
+set(NX_GEN_OPT "-O2" CACHE STRING "Android: optimization flags of the generated code (e.g. \"-O3 -mtune=cortex-a75\")")
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     add_compile_options(-Wno-unused-label -Wno-unused-value -Wno-parentheses-equality -Wno-unused-variable
@@ -89,7 +90,10 @@ foreach(mod main sdk)
         # armv8-a+crypto: cpu.h's AES/SHA paths need __ARM_FEATURE_AES/SHA2 (the NDK default armv8-a has neither). NOT
         # armv8.2-a: it makes the compiler emit LSE atomics (cas, ldadd, swp: 5,158 of them in the lifted code), which
         # raise SIGILL at start on ARMv8.0 cores (Cortex-A73/A53: Snapdragon 680, Redmi 10-class phones).
-        target_compile_options(game_${mod} PRIVATE -O2 -fPIC -fvisibility=hidden -fno-semantic-interposition
+        # NX_GEN_OPT: the generated code's optimization and tuning (A/B on the Galaxy A32: a32-performance-0212.md);
+        # -mtune keeps every ARMv8.0 core able to run it, -mcpu / -march would not.
+        separate_arguments(NX_GEN_OPT_LIST UNIX_COMMAND "${NX_GEN_OPT}")
+        target_compile_options(game_${mod} PRIVATE ${NX_GEN_OPT_LIST} -fPIC -fvisibility=hidden -fno-semantic-interposition
                                -march=armv8-a+crypto)
     elseif(APPLE OR UNIX)
         target_compile_options(game_${mod} PRIVATE -O2 -fvisibility=hidden)
@@ -166,6 +170,7 @@ set(NX_RUNTIME_SOURCES
     runtime/src/nvn/nvn_upload.cpp
     runtime/src/nvn/nvn_astc.cpp
     runtime/src/nvn/nvn_spirv_patch.cpp
+    runtime/src/nvn/nvn_uniform_extent.cpp
     runtime/src/nvn/nvn_spirv_clip.cpp
     runtime/src/nvn/nvn_spirv_interlock.cpp
     runtime/src/nvn/nvn_spirv_subgroup.cpp

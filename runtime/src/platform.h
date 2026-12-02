@@ -85,7 +85,9 @@ void gpu_turbo();  // NX_GPU_TURBO=1: the Adreno GPU at its highest clock (perf_
 // Frame threads and present intervals (frame_stats.cpp): the cores they run on, their CPU time, NX_AFFINITY.
 // role 0: the thread that replays and presents (frame_presented ticks it); 1: the game's main thread.
 void frame_thread_tick(int role);
-void place_other_thread();  // a new guest thread: the little cores on a two-cluster phone (frame_stats.cpp)
+void place_other_thread();
+int64_t role_thread_id(int role);
+void note_role_thread(int role);  // this thread is that role (the replay thread at its start), for the profiler  // 0: the replay+present thread, 1: the game's main thread (0 until it ran)  // a new guest thread: the little cores on a two-cluster phone (frame_stats.cpp)
 void frame_presented();  // after each present to the display
 // The last present intervals in ms (oldest first, up to max) and the count of presents so far.
 size_t frame_history(float* out, size_t max, uint64_t& count);

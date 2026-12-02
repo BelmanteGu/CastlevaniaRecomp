@@ -192,8 +192,13 @@ void place_other_thread() {
 #endif
 }
 
+std::atomic<int64_t> g_role_tid[2] = {{0}, {0}};
+int64_t role_thread_id(int role) { return g_role_tid[role & 1].load(); }
+void note_role_thread(int role) { g_role_tid[role & 1] = current_thread_id(); }
+
 void frame_thread_tick(int role) {
     Role& r = g_roles[role & 1];
+    if (!r.ticks) g_role_tid[role & 1] = current_thread_id();
 #if defined(__ANDROID__)
     if (r.ticks % 60 == 0) place(role);
     int cpu = sched_getcpu();

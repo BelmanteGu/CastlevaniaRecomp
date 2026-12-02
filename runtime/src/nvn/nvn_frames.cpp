@@ -69,6 +69,8 @@ struct Slot {
     VkSemaphore acquired = VK_NULL_HANDLE;          // a present's swapchain image
     VkDescriptorPool descriptors = VK_NULL_HANDLE;  // made on first use (presents need none)
     bool descriptors_used = false;
+    // Sets allocated ahead, per layout (frame_descriptor_set): emptied when the pool is reset.
+    std::vector<std::pair<VkDescriptorSetLayout, std::vector<VkDescriptorSet>>> spare_sets;
     std::atomic<bool> reset_done{true};  // the janitor reset its pools (nvn_janitor.cpp); frame_begin waits for it
     uint64_t serial = 0;    // in flight until retired; 0: free
     uint64_t ring_end = 0;  // the ring position after this submit's data
@@ -175,6 +177,7 @@ bool retire_oldest() {
     wait_fences(fences, queued_fences(*s, kMaxParts, fences));
     gpu_busy_retired(uint32_t(s - g_slots), s->queued);  // NX_GPU_PROFILE=3
     apply_write_backs(*s);
+    s->spare_sets.clear();  // the pool reset below frees them
     // Its command and descriptor pools: reset on the janitor thread (PHASE4.md C2b), or here (NX_JANITOR=0).
     if (janitor_on()) {
         s->reset_done.store(false, std::memory_order_relaxed);
@@ -548,17 +551,46 @@ Upload frame_upload_alloc(uint64_t size, uint64_t align) {
     return {g_ring, off, g_ring_ptr + off};
 }
 
+// One descriptor set of `layout` from the current slot's pool. Allocated in batches (NX_SET_BATCH sets per call, default
+// 32): one vkAllocateDescriptorSets per set was 4-5% of the replay thread on the A32 stand-in (a32-performance-0212.md),
+// half of it in the driver; the leftovers stay in the slot until its pool is reset.
 VkDescriptorSet frame_descriptor_set(VkDescriptorSetLayout layout) {
     if (!g_current) return VK_NULL_HANDLE;
     Slot& s = *g_current;
     if (!s.descriptors) s.descriptors = make_descriptor_pool();
     s.descriptors_used = true;
-    VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
-    ai.descriptorPool = s.descriptors;
-    ai.descriptorSetCount = 1;
-    ai.pSetLayouts = &layout;
-    VkDescriptorSet set = VK_NULL_HANDLE;
-    if (p_vkAllocateDescriptorSets(vk_device(), &ai, &set) != VK_SUCCESS) log("nvn/vk: descriptor pool exhausted");
+    static const uint32_t batch = [] {
+        const char* e = std::getenv("NX_SET_BATCH");
+        long n = e ? std::strtol(e, nullptr, 10) : 32;
+        return uint32_t(std::clamp(n, 1L, 256L));
+    }();
+    std::vector<VkDescriptorSet>* spare = nullptr;
+    for (auto& [l, v] : s.spare_sets)
+        if (l == layout) { spare = &v; break; }
+    if (!spare) {
+        s.spare_sets.emplace_back(layout, std::vector<VkDescriptorSet>{});
+        spare = &s.spare_sets.back().second;
+    }
+    if (spare->empty()) {
+        VkDescriptorSetLayout layouts[256];
+        for (uint32_t k = 0; k < batch; k++) layouts[k] = layout;
+        VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        ai.descriptorPool = s.descriptors;
+        ai.descriptorSetCount = batch;
+        ai.pSetLayouts = layouts;
+        spare->resize(batch);
+        if (batch == 1 || p_vkAllocateDescriptorSets(vk_device(), &ai, spare->data()) != VK_SUCCESS) {
+            ai.descriptorSetCount = 1;  // the pool is nearly full: one at a time
+            spare->resize(1);
+            if (p_vkAllocateDescriptorSets(vk_device(), &ai, spare->data()) != VK_SUCCESS) {
+                spare->clear();
+                log("nvn/vk: descriptor pool exhausted");
+                return VK_NULL_HANDLE;
+            }
+        }
+    }
+    VkDescriptorSet set = spare->back();
+    spare->pop_back();
     return set;
 }
 

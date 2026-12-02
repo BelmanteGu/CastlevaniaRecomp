@@ -109,6 +109,7 @@ bool clamp_uniform_indices(const std::vector<uint32_t>& in, std::vector<uint32_t
 // Storage buffer bindings the shader writes (nvn_spirv_patch.cpp).
 uint64_t written_storage_bindings(const ShaderInfo* s);
 uint64_t dynamic_uniform_bindings(const ShaderInfo* s);
+uint32_t uniform_read_end(const ShaderInfo* s, uint32_t set, uint32_t binding);  // nvn_uniform_extent.cpp
 // Compute: the shared memory array redeclared with the control section's size (the translator declares 48 KB, past
 // Metal's 32 KB). Fragment: the input locations in `locations` (bit mask) that the vertex stage does not write become
 // private variables holding (0, 0, 0, 1), Maxwell's value for them (nvn_spirv_patch.cpp).

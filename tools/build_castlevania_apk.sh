@@ -26,7 +26,7 @@ jar="$sdk/platforms/android-35/android.jar"
 llvm="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
 game=castlevania-full
 pkg=io.github.belmantegu.castlevaniarecomp.full
-build="$root/private/$game/build-android"
+build="${BUILD_ANDROID:-$root/private/$game/build-android}"  # BUILD_ANDROID: another build folder (an A/B of NX_GEN_OPT)
 out="$root/private/apk"
 # VARIANT=otimizado|desbloqueado: the APK's own defaults (assets/variant.txt, read by platform_android.cpp after
 # config.txt, so a key the player set still wins) and the file name. otimizado: the S23-measured settings only;
@@ -59,7 +59,8 @@ for step in $steps; do
             cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
                 -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a \
                 -DANDROID_PLATFORM=android-30 -DANDROID_STL=c++_static -DNX_GAME=$game \
-                -DNX_GEN_DIR="$root/private/$game/gen" -DNX_VULKAN_SDK="$root/private/third_party/vulkan-sdk-android"
+                -DNX_GEN_DIR="$root/private/$game/gen" -DNX_VULKAN_SDK="$root/private/third_party/vulkan-sdk-android" \
+                -DNX_GEN_OPT="${NX_GEN_OPT:--O2}"
         fi
         flock private/locks/build ninja -C "$build" -j"$jobs" $game
         ;;

@@ -107,6 +107,12 @@ static void watchdog(void*) {
                             (long long)t->host_tid, describe(t->entry).c_str());
                     }
             }
+            static const uint64_t kNoLr = 0;  // the replay thread runs host code only: no guest lr
+            if (int64_t r = plat::role_thread_id(0)) {
+                tids.push_back(r);
+                lrs.push_back(&kNoLr);
+                log("profile: replay+present is host tid %lld", (long long)r);
+            }
             log("profile: sampling %zu threads for %d s", tids.size(), seconds);
             bool ok = plat::profile(tids.data(), lrs.data(), tids.size(), seconds, plat::data_root() + "/profile.txt");
             log("profile: %s", ok ? "written to profile.txt" : "not available on this platform");
