@@ -85,7 +85,7 @@ bool patch(uint64_t fn, Fn host, Fn& orig) {
     if (!m || !m->table) return false;
     Fn& slot = m->table[(fn - m->base) / 4];
     if (!slot) return false;
-    orig = slot;
+    orig = hook_original(m, fn - m->base);
     slot = host;
     return true;
 }

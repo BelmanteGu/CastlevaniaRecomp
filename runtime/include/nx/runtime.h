@@ -90,6 +90,18 @@ uint64_t find_symbol(const char* name);  // 0 when not found
 const LoadedModule* module_at(uint64_t addr);
 std::string describe(uint64_t addr);  // "sdk+0x1234 (symbol+0x10)"
 
+// ---- native mode (runtime/src/native_arm64.cpp; Android arm64 only, off unless NX_NATIVE=1 / native=1) -------------
+// The modules' own ARM64 code runs in place instead of the recompiled C++ (still there: the fallback, and the default).
+extern bool g_native_mode;                                     // on once native_prepare has made the modules runnable
+bool native_wanted();                                           // asked for (before the modules are linked)
+bool native_keeps_guest(const char* name);                      // an HLE the game's own code must keep in native mode
+void native_prepare(const std::vector<LoadedModule>& modules);  // load_modules, after the relocations
+void native_call(CPU& c, uint64_t addr);                        // run the game's code at addr with c's registers
+void native_sync_hooks();                                       // after game::after_init: hooked table entries -> native
+// The function a game hook wraps (its table entry before the hook): the recompiled code, or in native mode a host
+// function that runs the game's own code there. Hooks take this instead of the table entry itself.
+Fn hook_original(const LoadedModule* m, uint64_t off);
+
 // ---- HLE ------------------------------------------------------------------------------------------------------
 
 using HleFn = void (*)(CPU&);

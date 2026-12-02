@@ -172,6 +172,10 @@ NX_HLE("__cxa_throw", cxa_throw);
 
 // From game::after_init: the guest unwinder mode when main has re-enterable landing pads.
 void castlevania_eh_install() {
+    if (native_wanted()) {  // the game's own code throws and unwinds with the SDK's libunwind, as on the Switch
+        log("exceptions: native mode, the SDK's own __cxa_throw / unwinder");
+        return;
+    }
     if (std::getenv("NX_NO_GUEST_UNWIND") || !eh_landing_pads("main")) {
         log("exceptions: invoke capture (main %s landing pads)", eh_landing_pads("main") ? "has" : "has no");
         return;

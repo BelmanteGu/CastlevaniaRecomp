@@ -106,6 +106,7 @@ endforeach()
 set(NX_RUNTIME_SOURCES
     runtime/src/main.cpp
     runtime/src/loader.cpp
+    runtime/src/native_arm64.cpp
     runtime/src/memory.cpp
     runtime/src/kernel.cpp
     runtime/src/kernel_watch.cpp
@@ -203,9 +204,10 @@ endif()
 if(ANDROID)
     # NativeActivity app: lib<game>.so, entry android_main (android_native_app_glue).
     set(GLUE "${ANDROID_NDK}/sources/android/native_app_glue")
+    enable_language(ASM)  # native mode's gates (runtime/src/native_gate.S)
     add_library(${NX_GAME} SHARED ${NX_RUNTIME_SOURCES} runtime/src/platform_android.cpp runtime/src/platform_android_assets.cpp
         runtime/src/platform_android_input.cpp runtime/src/platform_android_audio.cpp runtime/src/memguard_android.cpp
-        "${GLUE}/android_native_app_glue.c")
+        runtime/src/native_gate.S "${GLUE}/android_native_app_glue.c")
     target_include_directories(${NX_GAME} PRIVATE runtime/include runtime/src "${NX_GAME_DIR}" "${NX_VULKAN_SDK}/Include" "${GLUE}")
     # Castlevania's launcher (android/castlevania): GameActivity's native methods (touch layout, overlay state, FPS).
     if(NX_GAME MATCHES "^castlevania")
