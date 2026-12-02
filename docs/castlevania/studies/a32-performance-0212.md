@@ -46,10 +46,42 @@ instead of the pointer to it that the game's code loads), so RenderScaleManager'
 (-nan) and written there. Fixed in build.cpp (slots 0x6B4A4C0 / 0x6B453E0, from RenderScaleManager.Init and
 SetRenderScale's own adrp + ldr). On the PC now: 3 URP assets set, the game's own 0.7 replaced, FSR filter applied.
 
+## Gameplay (the user's save, scripted play: walk, jump, attack)
+
+The user's save past the opening (private/a32/save_gameplay, not in the repository) is the base of every run since
+2026-12-02. On the A32, before the changes below, the game's main thread was blocked 17-19 s per 600 frames waiting on
+the replay (sync waits, ~29 ms per frame): replay time was frame time.
+
+| A32 run (render_height=540, urp_tier=low, KEEP_HANDLES=1024, GC, PREFAULT=0) | fps | replay | upload | main blocked on replay /600 |
+|---|---|---|---|---|
+| play1 (before) | 13-14 | 28 ms | 14 MB | 17-19 s |
+| play2 (uniform pad to what the shader reads, set batches, 251 shaders) | ~13 | 31-36 ms | 9 MB | 0.4 s |
+| o3 (play2 + generated code at -O3 -mtune=cortex-a75) | 12.5 | 32-35 ms | 9 MB | - |
+
+Not a gain yet in fps, for two reasons measured in the same runs: the phone throttles (thermal status 1 -> 2 in about
+3 minutes of play, while charging over USB: headroom 0.93-0.99; wait for status <= 1 between runs), and the frame is now
+bound by the guest: the game's main thread is busy ~68% of an ~80 ms frame (90% of its samples in recompiled game code
+on the PC stand-in) and waits the rest on other guest threads (Unity's render thread records the NVN lists in
+recompiled code; an audio thread runs FFTs: main+0x6c14a0). -O3 did not speed the recompiled code up.
+
+The PC stand-in (private/a32/sim.sh: the integrated GPU, cores 0,2,8-11 at a 130% CPU quota, the phone's settings and
+Android's defaults: NX_DYNAMIC_UBO, NX_PRESENT_PASS, NX_SUBMIT_CHUNK_DRAWS=150, NX_CLEARS_TRANSFER) reproduces the
+shape (11-13 fps, replay 25-45 ms); its replay profile (private/a32/prof_report.sh) charged ~12% to descriptor sets,
+~8% to dedup_upload, ~11% to draw (the 704-byte pipeline key), ~5% to find_object.
+
+## What 30 fps needs (next)
+
+1. Guest code speed: the main and render threads are recompiled code; BOTWRecompAndroid's native mode (the game's own
+   ARM64 code run in place, svc / TLS / counter rewritten: docs/castlevania/studies/botw-port-plan-0112.md, their
+   EXECUCAO-NATIVA.md) is the structural answer for every guest thread at once.
+2. Where the main thread waits besides the replay: a guest-stack sample of the main thread in its waits (sync objects
+   and the job system) with workers on the little cores vs not (NX_OTHERS_LITTLE=0 A/B on a cool phone).
+3. Replay per draw: the pipeline key, object lookups, a persistent vertex cache (the studies' list).
+
 ## Open
 
 - First-launch language screen: Continue never accepted on the phone (a copy of the PC's PLAYERPREFS skips it).
-- Shaders not in the pack yet (the PC rounds only reached the boat dialogue): black screen on taking a hit, the tarot
-  card of the HUD white, the door transition not white (user, 2026-12-02). Next: NX_DUMP_SHADER_MISSES=1 on the phone.
+- Shaders: the pack has 251 after the user's PC session (87 more, from gameplay); the HUD's tarot card drew in the
+  stand-in afterwards. To confirm on the phone: the black screen on taking a hit and the door transition.
 - Replay ~15-28 ms per frame in the boat scene (the PC: under 1 ms); the studies' list (dedup of uniform blocks,
   smaller padding, persistent vertex cache) in docs/castlevania/studies/botw-port-plan-0112.md and this session's notes.
