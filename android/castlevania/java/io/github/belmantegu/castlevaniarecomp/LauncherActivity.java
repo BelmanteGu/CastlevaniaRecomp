@@ -136,8 +136,8 @@ public class LauncherActivity extends Activity {
 
             @Override public void onPrimary() { importPack(); }
         });
-        ChannelsGroup channels = new ChannelsGroup(this, DsKit.of(homeUi));
-        if (!home.setExtra(channels.flow(true))) channels.flow(false);
+        // The channels block (logos and links) is no longer on the home screen (2026-12-03); ChannelsGroup stays for
+        // the credits.
         toast = new Notice(DsKit.of(homeUi), homeUi, Notice.Variant.INFO).compact();
         toast.setAlpha(0);
         FrameLayout.LayoutParams toastLp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
@@ -286,8 +286,8 @@ public class LauncherActivity extends Activity {
         String importCaption = Lang.s("Import the game", "Importar o jogo");
         if (state == MISSING) {
             home.setCard("folder-search", Notice.Variant.WARN, Lang.s("Game data not found", "Dados do jogo não encontrados"),
-                    Lang.s("Game files: choose the folder with your prod.keys, title.keys and the game's NSPs (base + update 1.1.0). The phone extracts the game into the app's own folder.",
-                            "Arquivos: escolha a pasta com o seu prod.keys, title.keys e os NSPs do jogo (base + atualização 1.1.0). O aparelho extrai o jogo para a pasta própria do app."),
+                    Lang.s("Game files: choose the folder with your prod.keys, title.keys and the game's NSPs (base + an update: 1.1.0 or the newer one). The phone extracts the game into the app's own folder.",
+                            "Arquivos: escolha a pasta com o seu prod.keys, title.keys e os NSPs do jogo (base + uma atualização: a 1.1.0 ou a mais nova). O aparelho extrai o jogo para a pasta própria do app."),
                     "upload", importCaption);
             return;
         }
@@ -308,7 +308,7 @@ public class LauncherActivity extends Activity {
                     "", Lang.s("Driver notice", "Aviso do driver"));
             return;
         }
-        if (abnormal()) {
+        if (false && abnormal()) {  // the "last session ended unexpectedly" notice is off (2026-12-03)
             home.setBar(Notice.Variant.OK, Lang.s("The game did not exit normally. Details has what Android recorded; Options > Diagnostics can send a report.",
                             "O jogo não saiu normalmente. Detalhes mostra o que o Android registrou; Opções > Diagnóstico pode enviar um relatório."),
                     "", Lang.s("Last session ended unexpectedly", "A última sessão terminou de forma inesperada"));
