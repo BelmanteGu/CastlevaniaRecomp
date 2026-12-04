@@ -153,6 +153,7 @@ public final class OptionsScreen extends FrameLayout {
             this.rowViews.clear();
             this.title.setText(this.ds.caps(this.model.tabTitle(tabSpec)));
             this.subtitle.setText(this.model.tabNote(tabSpec));
+            this.subtitle.setVisibility(this.subtitle.getText().length() == 0 ? 8 : 0);
             String tabWarning = this.model.tabWarning(tabSpec);
             if (tabWarning != null) {
                 LinearLayout linearLayout = new LinearLayout(getContext());

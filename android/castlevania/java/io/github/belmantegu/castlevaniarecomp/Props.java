@@ -140,7 +140,7 @@ final class Props {
         handheld.explicit = true;
         arrayList.add(handheld);
         // Unset: the console mode's own size (720 handheld, 1080 docked, as wide as the phone's aspect).
-        arrayList.add(cfg("render_height", T_IMAGE, "render_height", null, a("360", null, "144", "240", "540", "720", "900", "1080"), a("360p (default: 30 fps on a Galaxy A32)", "Console mode's own", "144p (test)", "240p (test)", "540p (light)", "720p", "900p", "1080p (sharp)"), a("360p (padrão: 30 fps no Galaxy A32)", "O do modo do console", "144p (teste)", "240p (teste)", "540p (leve)", "720p", "900p", "1080p (nítido)"), true, false, false, null, "games/castlevania-full/display_size.cpp:plat::setting(\"render_height\")"));
+        arrayList.add(cfg("render_height", T_IMAGE, "render_height", null, a("360", null, "540", "720", "900", "1080"), a("360p (default: 30 fps on a Galaxy A32)", "Console mode's own", "540p (light)", "720p", "900p", "1080p (sharp)"), a("360p (padrão: 30 fps no Galaxy A32)", "O do modo do console", "540p (leve)", "720p", "900p", "1080p (nítido)"), true, false, false, null, "games/castlevania-full/display_size.cpp:plat::setting(\"render_height\")"));
         arrayList.add(cfg("scene_scale", T_IMAGE, "scene_scale", null, a(null, "0.5", "0.6", "0.7", "0.8", "0.9", "1.0"), a("Game default", "0.5", "0.6", "0.7", "0.8", "0.9", "1.0"), a("Padrão do jogo", "0.5", "0.6", "0.7", "0.8", "0.9", "1.0"), true, false, false, null, "games/castlevania/display_size.cpp:plat::setting(\"scene_scale\")"));
         Kind kind = Kind.TOGGLE;
         Store store = Store.CONFIG;

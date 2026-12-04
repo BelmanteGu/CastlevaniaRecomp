@@ -234,7 +234,7 @@ public final class OptionsModel implements OptionsPresenter {
 
     @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public String tabNote(TabSpec tabSpec) {
-        return OptionsText.tabNote(tabSpec.id);
+        return "";  // no explanation text under the tabs or the options (the user's choice, 2026-12-04)
     }
 
     @Override // io.github.belmantegu.dsold.core.OptionsPresenter
@@ -244,7 +244,7 @@ public final class OptionsModel implements OptionsPresenter {
 
     @Override // io.github.belmantegu.dsold.core.OptionsPresenter
     public String description(OptionSpec optionSpec) {
-        return OptionsText.sub(optionSpec.id);
+        return "";
     }
 
     @Override // io.github.belmantegu.dsold.core.OptionsPresenter
