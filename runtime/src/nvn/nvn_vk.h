@@ -32,6 +32,10 @@ struct GpuImage {
     // without swizzle. MoltenVK returned alpha 0 for that view swizzle on a 2D-array view, so all text was invisible.
     bool alpha_from_r = false;
     uint32_t nvn_format = 0;  // the texture's NVN format
+    // Live textures (initialized, not finalized or re-initialized since) holding this image (image_of, and
+    // texture_image_retired in nvn_objects.cpp). A later texture over the same storage shares it only while one is
+    // live, or when the GPU rendered into it (nvn_image.cpp).
+    std::atomic<int> live_textures{0};
 };
 
 VkDevice vk_device();
@@ -47,6 +51,8 @@ uint32_t memory_type(uint32_t bits, VkMemoryPropertyFlags want);
 GpuImage* image_of(uint64_t texture);
 struct Texture;
 bool texture_gpu_rendered(const Texture& t);  // nvn_image.cpp
+// The texture is no longer the guest's (finalized or re-initialized): its image loses a live owner (nvn_image.cpp).
+void texture_image_retired(Texture& t);
 // NX_1D_IMAGES=1 (bisecting, nvn_pipeline.cpp): NVN 1D and 1D-array textures as Vulkan 1D images, the old way. By
 // default they are 2D / 2D-array images of height 1, which the translated shaders (1D sampled as 2D) can view (G8).
 bool vk_1d_images();

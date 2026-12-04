@@ -69,6 +69,7 @@ void set_guest_env(const char* name, const char* value) {
 // suspension (svc 0x32/0x33) and register roots from setjmp that the runtime does not give it (crash at the first
 // present, castlevania-recomp-log crash-0510.md). NX_GC=1 lets it run.
 void castlevania_video_stub_install();  // video_stub.cpp
+void castlevania_debug_xp_install();    // debug_xp.cpp (NX_DEBUG_XP: experience on demand, level-up tests)
 void castlevania_probe_hud_install();   // probe_hud.cpp (NX_PROBE_HUD: the white tarot card study)
 void castlevania_eh_install();          // managed_exceptions.cpp
 void castlevania_guest_stdout_install(); // guest_stdout.cpp
@@ -82,6 +83,7 @@ void game::after_init() {
     if (!std::getenv("NX_GC")) set_guest_env("GC_DONT_GC", "1");
     castlevania_video_stub_install();
     castlevania_probe_hud_install();
+    castlevania_debug_xp_install();
     castlevania_eh_install();
     castlevania_guest_stdout_install();
     castlevania_quality_install();  // before the two that read its options
