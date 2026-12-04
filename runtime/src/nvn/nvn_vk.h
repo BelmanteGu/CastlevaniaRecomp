@@ -80,6 +80,9 @@ struct Upload {
     uint64_t offset = 0;
     uint8_t* ptr = nullptr;
 };
+// nvn_persist.cpp: a buffer of 16 KB+ served from a copy of its own kept across submits (false: copy it as before).
+bool persist_upload(const uint8_t* p, uint64_t size, uint64_t padded, uint64_t align, Upload& out);
+
 // What it is bound as, and GPU copies within it and dispatch arguments read from it (nvn_written.cpp).
 constexpr VkBufferUsageFlags kUploadUsage =
     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT |

@@ -98,6 +98,10 @@ bool write_watch_add(uint64_t addr, uint64_t size);
 void write_watch_remove(uint64_t addr);
 bool write_watch_take(uint64_t addr);
 bool write_watch_fault(void* at);
+void write_watch_touch(uint64_t addr, uint64_t size);  // before the kernel writes guest memory (a file read)
+int write_watch_add_slot(uint64_t addr, uint64_t size);  // -1 when full or unsupported
+bool write_watch_take_slot(int slot);                    // written since the last take; re-arms
+void write_watch_remove_slot(int slot);
 // NX_HEADLESS=1: no visible window (it is created hidden) and nothing presented; frames still render and
 // NX_DUMP_FRAMES still writes them. For unattended test runs.
 bool headless();
