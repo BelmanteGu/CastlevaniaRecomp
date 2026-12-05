@@ -79,6 +79,8 @@ struct PipelineKey {
 VkPipeline graphics_pipeline(const PipelineKey& key, const ProgramLayout& layout);
 // nvn_pipeline_graphics.cpp: compile on worker threads (null while a pipeline is not ready; NX_ASYNC_PIPELINES=0 off).
 bool async_pipelines();
+// The next graphics_pipeline calls wait for an async pipeline instead of returning null (full-screen draws, nvn_draw.cpp).
+void pipeline_must_wait(bool on);
 // nvn_pipeline.cpp: this file's helpers for graphics_pipeline.
 VkShaderStageFlags pipeline_stage_bit(ShaderStage s);
 VkShaderModule pipeline_module_of(const ShaderInfo* s, const uint8_t* kinds, uint32_t unwritten);

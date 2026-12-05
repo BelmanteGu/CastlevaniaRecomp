@@ -25,8 +25,10 @@ void backtrace(CPU& c) {
     log("  at lr %s", describe(c.x[30]).c_str());
     uint64_t fp = c.x[29];
     for (int k = 0; k < 24 && fp && (fp & 7) == 0; k++) {
+        // Another thread's frames are read while it runs: a stale fp can hold anything (a float, 0x42c80000, crashed
+        // the hang report on the PC, 2026-12-04), so only a readable record wholly inside a mapped region is followed.
         const VmInfo v = vm_query(fp);
-        if (v.state == kMemFree) break;
+        if (v.state == kMemFree || v.state == kMemInaccessible || !(v.perm & 1) || fp + 16 > v.addr + v.size) break;
         uint64_t lr = ld<uint64_t>(fp + 8);
         if (!lr) break;
         log("  #%-2d %s  (fp %llx)", k, describe(lr).c_str(), (unsigned long long)fp);

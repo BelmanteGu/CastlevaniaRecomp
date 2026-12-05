@@ -9,6 +9,7 @@
 // never waits). NX_ASYNC_PIPELINES=0: build on the replay thread, as before.
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdlib>
 #include <cstring>
@@ -71,12 +72,15 @@ struct PipeJob {
 
 std::mutex g_mu;
 std::condition_variable g_cv;
+std::condition_variable g_done_cv;                  // a worker finished a job (for a draw that must not be skipped)
+bool g_must_wait = false;                           // replay thread: the current draw waits for its pipeline
 std::deque<std::shared_ptr<PipeJob>> g_queue;      // waiting for a worker: pipelines a draw asked for
 std::deque<std::shared_ptr<PipeJob>> g_low;        // waiting for a worker: the warm-up's (after every draw's, nvn_pipeline_warm.cpp)
 bool g_low_submit = false;                          // set by the warm-up around its graphics_pipeline calls (replay thread)
 std::vector<std::shared_ptr<PipeJob>> g_done;      // built, not yet taken by the replay thread
 std::unordered_map<JobKey, std::shared_ptr<PipeJob>, ByteKeyHash> g_pending;  // replay thread only: queued or building
 bool g_started = false;
+uint64_t g_waited_draws = 0;  // draws that waited for their pipeline (pipeline_must_wait)
 
 // ---- crash quarantine ----------------------------------------------------------------------------------------------
 // A driver's shader compiler can crash on one pipeline (the POCO F6's Adreno 735, driver 802fa01e: a null dereference in
@@ -199,6 +203,7 @@ void worker(unsigned index) {
         job->ns = plat::monotonic_ns() - t0;
         std::lock_guard lk(g_mu);
         g_done.push_back(std::move(job));
+        g_done_cv.notify_all();
     }
 }
 
@@ -265,6 +270,20 @@ bool async_pipelines() {
 }
 
 
+// A full-screen pass skipped while its pipeline compiles leaves its target black (a post effect seen for the first time:
+// the screen went black for a moment when the player was hit on the S23, 2026-12-04): those draws wait for it instead.
+void pipeline_must_wait(bool on) { g_must_wait = on; }
+namespace {
+bool wait_done(const JobKey& k) {
+    std::unique_lock lk(g_mu);
+    return g_done_cv.wait_for(lk, std::chrono::seconds(3), [&] {
+        for (auto& j : g_done)
+            if (j->k == k) return true;
+        return false;
+    });
+}
+}  // namespace
+
 VkPipeline graphics_pipeline(const PipelineKey& key, const ProgramLayout& layout) {
     // By the key's bytes, as before, but hashed (nvn_pipeline.h) instead of a ~700-byte std::string built and
     // compared down a tree per draw; and the last entry first: consecutive draws mostly share their state.
@@ -278,7 +297,15 @@ VkPipeline graphics_pipeline(const PipelineKey& key, const ProgramLayout& layout
     if (async_pipelines()) {  // pipelines the workers finished since the last miss go into the cache first
         async_collect([&](const Key& done, VkPipeline p) { cache.emplace(done, p); });
         if (auto it = cache.find(k); it != cache.end()) return (last = &*it)->second;
-        if (async_pending(k)) return VK_NULL_HANDLE;
+        if (async_pending(k)) {
+            if (!g_must_wait || !wait_done(k)) return VK_NULL_HANDLE;
+            if (g_waited_draws++ < 20 || g_waited_draws % 100 == 0)
+            log("nvn/vk: a full-screen draw waited for its pipeline (fs %s, %llu such waits)", key.fs ? key.fs->hash.c_str() : "-",
+                (unsigned long long)g_waited_draws);
+            async_collect([&](const Key& done, VkPipeline p) { cache.emplace(done, p); });
+            auto it = cache.find(k);
+            return it != cache.end() ? (last = &*it)->second : VK_NULL_HANDLE;
+        }
     }
     quarantine_load();
     const uint64_t sid = stable_id(key);
@@ -488,7 +515,13 @@ VkPipeline graphics_pipeline(const PipelineKey& key, const ProgramLayout& layout
     job->fs_hash = key.fs ? key.fs->hash : "-";
     if (async_pipelines()) {  // the driver compiles on a worker; this draw is dropped and tried again next time
         async_submit(job);
-        return VK_NULL_HANDLE;
+        if (!g_must_wait || !wait_done(k)) return VK_NULL_HANDLE;
+        if (g_waited_draws++ < 20 || g_waited_draws % 100 == 0)
+            log("nvn/vk: a full-screen draw waited for its pipeline (fs %s, %llu such waits)", key.fs ? key.fs->hash.c_str() : "-",
+                (unsigned long long)g_waited_draws);
+        async_collect([&](const Key& done, VkPipeline p) { cache.emplace(done, p); });
+        auto it = cache.find(k);
+        return it != cache.end() ? (last = &*it)->second : VK_NULL_HANDLE;
     }
     VkPipeline p = VK_NULL_HANDLE;
     ReplayPhase driver_scope("pipeline: driver compile (on the replay thread)");

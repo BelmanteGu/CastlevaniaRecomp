@@ -384,7 +384,12 @@ bool draw(VkCommandBuffer cb, const Targets& t, uint32_t mode, bool indexed, con
     }
     GpuImage* dimg = tt.depth ? image_of(tt.depth) : nullptr;
     key.depth_format = dimg && dimg->aspect != VK_IMAGE_ASPECT_COLOR_BIT ? dimg->format : VK_FORMAT_UNDEFINED;
+    // A draw of at most 6 vertices, one instance: a full-screen pass (a post effect, a blit) or a lone quad. Skipping it
+    // would leave its target black, so it waits for a pipeline still compiling (graphics_pipeline).
+    const int32_t verts = indexed ? c.i[0] : c.i[1], instances = c.i[3];
+    pipeline_must_wait(verts > 0 && verts <= 6 && instances <= 1);
     VkPipeline pipeline = graphics_pipeline(key, layout);
+    pipeline_must_wait(false);
     if (!pipeline) {
         g_stats.no_pipeline++;
         return false;
