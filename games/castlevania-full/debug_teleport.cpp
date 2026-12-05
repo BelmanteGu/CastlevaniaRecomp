@@ -5,7 +5,7 @@
 //
 //   <data root>/player_pos   written every second: "x y z" (the player's world position)
 //   <data root>/debug_tp     "<id> <x> <y>": a new id moves the player there (z kept)
-//   a marker placed on the in-game map (Y): the player goes to it (MapMarkersComponent.AddMarker)
+//   Y on the in-game map (place a marker): the player goes to the cursor (LevelMapController.OnMarkerSelectionOpened)
 //
 // The player: PlayerDebugState (a MonoBehaviour on the main character, the only debug component left in the release
 // build) hands over its `this` in OnEnable; Component.get_transform gives the Transform. v131072 only (dump.cs RVAs).
@@ -26,7 +26,7 @@ KThread* self_thread();  // kernel.cpp
 
 namespace {
 constexpr uint64_t kPlayerDebugOnEnable = 0x1BDC190, kPlayerDebugOnDisable = 0x1BDC2A0;
-constexpr uint64_t kAddMarker = 0x1C21E50;  // MapMarkersComponent.AddMarker(LevelID, MapMarkerData): position +0x14
+constexpr uint64_t kSelectionOpened = 0x1DB9010;  // LevelMapController.OnMarkerSelectionOpened (through the table)
 constexpr uint64_t kGetTransform = 0x4DD9880, kGetPosition = 0x4DEDC50, kSetPosition = 0x4DEDD20;
 Fn g_on_enable = nullptr, g_on_disable = nullptr, g_add_marker = nullptr;
 float g_mark_x = 0, g_mark_y = 0;
@@ -148,15 +148,44 @@ void tick() {
     std::memcpy(c.v, saved_v, sizeof saved_v);
 }
 
+// Y on the map (place a marker) opens the marker-type selection: LevelMapController.OnMarkerSelectionOpened is reached
+// through the table (OpenPlaceMarkersSelection and AddMarker are called directly by the recompiled code). The cursor's
+// position is LevelMapMarkersController._currentPlaceMarkerPosition (controller +0x30, then +0x48).
+void write_save_position(float x, float y);
 void add_marker(CPU& c) {
-    const uint64_t data = c.x[2];
-    if (data) {
-        g_mark_x = ld<float>(data + 0x14), g_mark_y = ld<float>(data + 0x18);
-        g_mark_pending = true;
-        log("debug tp: map marker placed at %.2f %.2f", g_mark_x, g_mark_y);
+    const uint64_t markers = ld<uint64_t>(c.x[0] + 0x30);
+    if (markers) {
+        g_mark_x = ld<float>(markers + 0x48), g_mark_y = ld<float>(markers + 0x4C);
+        log("debug tp: map marker at %.2f %.2f", g_mark_x, g_mark_y);
+        write_save_position(g_mark_x, g_mark_y);
     }
     g_add_marker(c);
 }
+// The save's spawn position (playerSave.position, the first "position" of BuildSave_0): the game loads the room around it
+// when the save is loaded (quit to the title, Continue), which a live move cannot do (only the current room is loaded).
+void write_save_position(float x, float y) {
+    const std::string path = plat::data_root() + "/user/save/BuildSave_0";
+    FILE* f = plat::fopen_utf8(path, "rb");
+    if (!f) return log("debug tp: no save at %s", path.c_str());
+    std::string s;
+    char buf[65536];
+    for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) s.append(buf, n);
+    std::fclose(f);
+    const size_t k = s.find("\"position\":{");
+    const size_t e = k == std::string::npos ? k : s.find('}', k);
+    if (e == std::string::npos) return log("debug tp: no position in the save");
+    char pos[160];
+    std::snprintf(pos, sizeof pos, "\"position\":{\"x\":%.4f,\"y\":%.4f,\"z\":0.0", x, y);
+    s.replace(k, e - k, pos);
+    const std::string tmp = path + ".tp";
+    if (FILE* o = plat::fopen_utf8(tmp, "wb")) {
+        std::fwrite(s.data(), 1, s.size(), o);
+        std::fclose(o);
+        std::rename(tmp.c_str(), path.c_str());
+        log("debug tp: the save's spawn position is now %.2f %.2f (quit to the title and Continue to go there)", x, y);
+    }
+}
+
 void on_enable(CPU& c) {
     g_player = c.x[0];
     log("debug tp: player %llx (files player_pos / debug_tp in %s)", (unsigned long long)g_player, plat::data_root().c_str());
@@ -175,7 +204,8 @@ void castlevania_debug_teleport_install() {
     g_main = m->base;
     g_on_enable = hook_original(m, kPlayerDebugOnEnable, true), m->table[kPlayerDebugOnEnable / 4] = on_enable;
     g_on_disable = hook_original(m, kPlayerDebugOnDisable, true), m->table[kPlayerDebugOnDisable / 4] = on_disable;
-    if (m->table[kAddMarker / 4]) g_add_marker = hook_original(m, kAddMarker, true), m->table[kAddMarker / 4] = add_marker;
+    if (m->table[kSelectionOpened / 4])
+        g_add_marker = hook_original(m, kSelectionOpened, true), m->table[kSelectionOpened / 4] = add_marker;
     plat::set_input_tick(tick);
     log("debug tp: installed (NX_DEBUG_TP)");
 }

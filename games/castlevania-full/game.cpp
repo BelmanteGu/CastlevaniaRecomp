@@ -73,6 +73,7 @@ void castlevania_debug_xp_install();    // debug_xp.cpp (NX_DEBUG_XP: experience
 void castlevania_probe_achievements_install();  // probe_achievements.cpp (NX_PROBE_ACH: the achievement system)
 void castlevania_probe_debugtools_install();  // probe_debugtools.cpp (NX_PROBE_DEBUG)
 void castlevania_debug_teleport_install();  // debug_teleport.cpp (NX_DEBUG_TP: player position and teleport)
+void castlevania_probe_trace_install();  // probe_trace.cpp (NX_TRACE_FILE)
 void castlevania_probe_seq_install();   // probe_seq.cpp (scripted sequences and timelines in the log)
 void castlevania_probe_hud_install();   // probe_hud.cpp (NX_PROBE_HUD: the white tarot card study)
 void castlevania_eh_install();          // managed_exceptions.cpp
@@ -89,6 +90,7 @@ void game::after_init() {
     castlevania_probe_hud_install();
     castlevania_debug_xp_install();
     castlevania_probe_seq_install();
+    castlevania_probe_trace_install();
     castlevania_debug_teleport_install();
     castlevania_probe_debugtools_install();
     castlevania_probe_achievements_install();
