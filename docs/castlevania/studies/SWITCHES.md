@@ -149,3 +149,8 @@ Files: `snap.txt` (every draw, clear and copy in order: programs, targets, state
 | `NX_PIPELINE_QUARANTINE=0` | no crash journal / `pipelines.bad`: a pipeline that crashed the driver's compiler is tried again (default: after a crash it is skipped for good; delete `pipelines.bad` in the data folder to retry) |
 | `NX_TEST_CRASH_PIPELINE=<n>` | test only: the process dies inside the n-th pipeline compile of the run |
 
+| `NX_CAMERA_169=0` | the camera's framing at the screen's own aspect (default: on a screen wider than 16:9 the framing runs at 16:9, the picture stays wide; `ultrawide-camera-0412.md`) |
+| `NX_DEBUG_TP=1` | `player_pos` / `debug_tp` in the data folder, and Y on the in-game map makes the cursor the save's spawn point (`ultrawide-camera-0412.md`) |
+| `NX_PROBE_SEQ=0` | no scripted-sequence / timeline lines in the log (default: logged) |
+| `NX_PROBE_CAMERA=1`, `NX_PROBE_DEBUG=1`, `NX_PROBE_ACH=1` | log the camera confiner, the developer tools' presence, the achievement system |
+| `NX_TRACE_FILE=<file>` | log the first calls of the listed methods (`<hex offset> <name>` per line, up to 256) |
