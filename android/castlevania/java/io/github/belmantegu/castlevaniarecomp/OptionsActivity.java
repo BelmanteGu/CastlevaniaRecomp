@@ -35,6 +35,8 @@ import java.util.Objects;
 public class OptionsActivity extends Activity implements OptionsScreen.Host {
     static final String EXTRA_HOME = "home";
     private static final int REQUEST_DIAGNOSTICS = 23842;
+    private static final int REQUEST_SAVE_EXPORT = 23843;
+    private static final int REQUEST_SAVE_IMPORT = 23844;
     private static final int REQUEST_DRIVER_ZIP = 23841;
     static final String RESULT_ACTION = "action";
     private static final String STATE_TAB = "tab";
@@ -190,6 +192,18 @@ public class OptionsActivity extends Activity implements OptionsScreen.Host {
     /* JADX WARN: Can't fix incorrect switch cases order, some code will duplicate */
     @Override // io.github.belmantegu.dsold.android.OptionsScreen.Host
     public void onAction(String str) {
+        if (str.equals("save_export")) {
+            if (!SaveTransfer.hasSaves(this)) {
+                say(Lang.s("There are no saves yet", "Ainda não há saves"));
+                return;
+            }
+            startActivityForResult(new Intent("android.intent.action.CREATE_DOCUMENT").addCategory("android.intent.category.OPENABLE").setType("application/zip").putExtra("android.intent.extra.TITLE", SaveTransfer.fileName()), REQUEST_SAVE_EXPORT);
+            return;
+        }
+        if (str.equals("save_import")) {
+            DsDialog.confirm(this, Lang.s("Import saves", "Importar saves"), Lang.s("The saves in the zip replace the current ones. A copy of the current saves is kept in user/save_backups.", "Os saves do zip substituem os atuais. Uma cópia dos atuais fica guardada em user/save_backups."), Lang.s("Choose the zip", "Escolher o zip"), Lang.s("Cancel", "Cancelar"), () -> pick(REQUEST_SAVE_IMPORT));
+            return;
+        }
         char c;
         str.hashCode();
         switch (str.hashCode()) {
@@ -689,6 +703,30 @@ public class OptionsActivity extends Activity implements OptionsScreen.Host {
             OptionsScreen optionsScreen = this.view;
             Objects.requireNonNull(optionsScreen);
             DriverUi.importZip(this, data, optionsScreen::refresh);
+        } else if (i == REQUEST_SAVE_EXPORT || i == REQUEST_SAVE_IMPORT) {
+            final boolean export = i == REQUEST_SAVE_EXPORT;
+            new Thread(() -> {
+                String msg;
+                try {
+                    if (export) {
+                        try (OutputStream out = getContentResolver().openOutputStream(data)) {
+                            if (out == null) throw new IOException("cannot write the file");
+                            int n = SaveTransfer.export(this, out);
+                            msg = Lang.s("Saves exported (" + n + " files)", "Saves exportados (" + n + " arquivos)");
+                        }
+                    } else {
+                        try (java.io.InputStream in = getContentResolver().openInputStream(data)) {
+                            if (in == null) throw new IOException("cannot read the file");
+                            int n = SaveTransfer.importZip(this, in);
+                            msg = Lang.s("Saves imported (" + n + " files)", "Saves importados (" + n + " arquivos)");
+                        }
+                    }
+                } catch (IOException | RuntimeException e) {
+                    msg = (export ? Lang.s("Export failed: ", "A exportação falhou: ") : Lang.s("Import failed: ", "A importação falhou: ")) + e.getMessage();
+                }
+                final String m = msg;
+                runOnUiThread(() -> say(m));
+            }, "saves").start();
         } else if (i == REQUEST_DIAGNOSTICS) {
             say(Lang.s("Saving the diagnostics…", "Salvando o diagnóstico…"));
             new Thread(new Runnable() { // from class: io.github.belmantegu.castlevaniarecomp.OptionsActivity$$ExternalSyntheticLambda9

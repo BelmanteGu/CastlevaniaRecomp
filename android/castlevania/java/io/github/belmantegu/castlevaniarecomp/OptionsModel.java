@@ -98,8 +98,11 @@ public final class OptionsModel implements OptionsPresenter {
                 return "heart";
             case "driver_test":
                 return "flask";
+            case "save_import":
             case "driver_import":
                 return "upload";
+            case "save_export":
+                return "download";
             default:
                 return "go";
         }

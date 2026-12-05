@@ -83,12 +83,21 @@ for step in $steps; do
         else
             echo "no $build/lib$game.so: run the lib step first (or LAUNCHER_ONLY=1)" >&2; exit 2
         fi
-        # The driver probe/hook libraries of the original launcher (the owner's own build), when its APK is around.
-        old="${OLD_APK:-$HOME/Downloads/Castlevania-options-arm64.apk}"
-        if [ -f "$old" ]; then
-            unzip -o -q -j "$old" 'lib/arm64-v8a/libcastleprobe.so' 'lib/arm64-v8a/libhook_impl.so' \
-                'lib/arm64-v8a/libmain_hook.so' 'lib/arm64-v8a/libfile_redirect_hook.so' \
-                'lib/arm64-v8a/libgsl_alloc_hook.so' -d "$stage/lib/arm64-v8a" || true
+        # The player's Vulkan drivers (Turnip): libadrenotools' hook libraries beside the game's (private/adrenotools,
+        # BSD-2-Clause, built for the USFIV port), and the launcher's driver test, libcastleprobe.so
+        # (android/castlevania/probe/castleprobe.cpp, linked with libadrenotools). Without them the launcher keeps the
+        # system driver (DriverStore.nativeReady).
+        adt="$root/private/adrenotools"
+        if [ -f "$adt/lib/libadrenotools.a" ]; then
+            cp "$adt"/hooks/lib*.so "$stage/lib/arm64-v8a/"
+            "$llvm/clang++" --target=aarch64-linux-android30 -O2 -shared -fPIC -std=c++17 -static-libstdc++ \
+                -fvisibility=hidden -Wl,-z,max-page-size=16384 -Wl,--gc-sections -ffunction-sections \
+                -I"$adt/include" -I"$root/private/third_party/vulkan-sdk-android/Include" \
+                -o "$stage/lib/arm64-v8a/libcastleprobe.so" android/castlevania/probe/castleprobe.cpp \
+                "$adt/lib/libadrenotools.a" "$adt/lib/liblinkernsbypass.a" -ldl -llog
+            "$llvm/llvm-strip" --strip-unneeded "$stage/lib/arm64-v8a/libcastleprobe.so"
+        else
+            echo "no $adt: the APK goes without custom-driver support"
         fi
         # assets: launcher art + the phone config + the translated shaders (zip) and their id
         rm -rf "$stage/assets"

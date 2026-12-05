@@ -61,6 +61,7 @@ public final class DsLayout {
             text.setSingleLine(true);
             text.setContentDescription(gameTheme.brand);
             addView(text, new LinearLayout.LayoutParams(-1, -2));
+            text.setVisibility(8);  // no game name over the tabs (the user's choice, 2026-12-04)
             LinearLayout linearLayout = new LinearLayout(dsKit.context);
             this.items = linearLayout;
             linearLayout.setOrientation(1);

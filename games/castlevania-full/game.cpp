@@ -70,6 +70,7 @@ void set_guest_env(const char* name, const char* value) {
 // present, castlevania-recomp-log crash-0510.md). NX_GC=1 lets it run.
 void castlevania_video_stub_install();  // video_stub.cpp
 void castlevania_debug_xp_install();    // debug_xp.cpp (NX_DEBUG_XP: experience on demand, level-up tests)
+void castlevania_probe_achievements_install();  // probe_achievements.cpp (NX_PROBE_ACH: the achievement system)
 void castlevania_probe_seq_install();   // probe_seq.cpp (scripted sequences and timelines in the log)
 void castlevania_probe_hud_install();   // probe_hud.cpp (NX_PROBE_HUD: the white tarot card study)
 void castlevania_eh_install();          // managed_exceptions.cpp
@@ -86,6 +87,7 @@ void game::after_init() {
     castlevania_probe_hud_install();
     castlevania_debug_xp_install();
     castlevania_probe_seq_install();
+    castlevania_probe_achievements_install();
     castlevania_eh_install();
     castlevania_guest_stdout_install();
     castlevania_quality_install();  // before the two that read its options

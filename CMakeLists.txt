@@ -224,6 +224,15 @@ if(ANDROID)
     target_compile_options(${NX_GAME} PRIVATE -fvisibility=hidden -fno-semantic-interposition -march=armv8-a+crypto)
     # The glue's ANativeActivity_onCreate must be exported. 16 KB page alignment: Android 15+ devices with 16 KB pages.
     target_link_options(${NX_GAME} PRIVATE -u ANativeActivity_onCreate -Wl,-z,max-page-size=16384)
+    # libadrenotools (BSD-2-Clause, bylaws/libadrenotools; built for the USFIV port, copied to private/adrenotools):
+    # the player's Vulkan drivers (Turnip) on Adreno (platform_android.cpp, vulkan_get_instance_proc_addr).
+    set(NX_ADRENOTOOLS_DIR "${CMAKE_SOURCE_DIR}/private/adrenotools")
+    if(EXISTS "${NX_ADRENOTOOLS_DIR}/lib/libadrenotools.a")
+        target_compile_definitions(${NX_GAME} PRIVATE NX_ADRENOTOOLS)
+        target_include_directories(${NX_GAME} PRIVATE "${NX_ADRENOTOOLS_DIR}/include")
+        target_link_libraries(${NX_GAME} PRIVATE "${NX_ADRENOTOOLS_DIR}/lib/libadrenotools.a"
+            "${NX_ADRENOTOOLS_DIR}/lib/liblinkernsbypass.a")
+    endif()
 elseif(APPLE)
     # macOS: SDL3 (window, input, audio) and the Vulkan loader + MoltenVK from Homebrew
     # (brew install sdl3 vulkan-headers vulkan-loader molten-vk).

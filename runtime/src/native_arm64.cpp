@@ -45,11 +45,7 @@ bool g_native_mode = false;
 // Chosen once, before the modules are linked (loader.cpp): NX_NATIVE=0/1, else native=1 in config.txt.
 bool native_wanted() {
 #if defined(__aarch64__) && defined(__ANDROID__)
-    static const bool on = [] {
-        if (const char* e = std::getenv("NX_NATIVE")) return e[0] == '1';
-        return plat::setting("native") == "1";
-    }();
-    return on;
+    return true;  // Android runs the game's ARM64 code natively only (the recompiled path is the PC's; 2026-12-04)
 #else
     return false;
 #endif

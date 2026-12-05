@@ -13,6 +13,9 @@
 #include <android/window.h>
 #include <android_native_app_glue.h>
 #include <dlfcn.h>
+#if defined(NX_ADRENOTOOLS)
+#include <adrenotools/driver.h>
+#endif
 #include <sys/resource.h>
 #include <fcntl.h>
 #include <jni.h>
@@ -367,8 +370,32 @@ float default_render_scale() {
 
 // ---- Vulkan ---------------------------------------------------------------------------------------------------
 
+// A Vulkan driver of the player's (Turnip): the launcher unpacks it into files/gpu_drivers/<id>/ and writes its library's
+// path as NX_VK_DRIVER in config.txt (DriverStore.setActive); libadrenotools opens it in a private copy of libvulkan.so,
+// with its hook libraries from the app's library folder (beside this one). The launcher counts the starts that never
+// drew (DriverStore.prepareLaunch / markStable) and goes back to the system driver after two. Only on Adreno: the
+// hooks patch Qualcomm's stack. Not opened, or NX_VK_DRIVER=system: the system's libvulkan.so.
 void* vulkan_get_instance_proc_addr() {
-    void* lib = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
+    void* lib = nullptr;
+#if defined(NX_ADRENOTOOLS)
+    const char* drv = std::getenv("NX_VK_DRIVER");
+    if (drv && drv[0] == '/') {
+        std::string path = drv, dir = path.substr(0, path.rfind('/') + 1), file = path.substr(path.rfind('/') + 1);
+        std::string hooks;
+        Dl_info me{};
+        if (dladdr(reinterpret_cast<void*>(&vulkan_get_instance_proc_addr), &me) && me.dli_fname) {
+            hooks = me.dli_fname;
+            hooks.resize(hooks.rfind('/') + 1);
+        }
+        lib = adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, nullptr, hooks.c_str(), dir.c_str(),
+                                         file.c_str(), nullptr, nullptr);
+        if (lib)
+            nx::log("vulkan: the player's driver %s (adrenotools, hooks in %s)", path.c_str(), hooks.c_str());
+        else
+            nx::log("vulkan: the player's driver %s could not be opened (%s): the system's instead", path.c_str(), dlerror());
+    }
+#endif
+    if (!lib) lib = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
     return lib ? dlsym(lib, "vkGetInstanceProcAddr") : nullptr;
 }
 

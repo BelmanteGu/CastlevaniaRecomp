@@ -153,7 +153,6 @@ final class Props {
         arrayList.add(cfg("display_res", T_IMAGE, "NX_DISPLAY_RES", null, a(null, "0", "1920x1080", "2560x1080"), a("Phone's aspect", "Original 16:9", "1920x1080", "2560x1080 (21:9)"), a("Proporção do aparelho", "16:9 original", "1920x1080", "2560x1080 (21:9)"), true, true, true, null, "games/castlevania/display_size.cpp:getenv(\"NX_DISPLAY_RES\")"));
         arrayList.add(cfg("render_scale", T_IMAGE, "render_scale", null, a(null, "0.5", "0.67", "0.75", "1"), a("GPU default", "0.5x", "0.67x", "0.75x", "1x"), a("Padrão da GPU", "0,5x", "0,67x", "0,75x", "1x"), true, true, true, null, "runtime/src/platform_android.cpp:setting(\"render_scale\")"));
         arrayList.add(cfg("fps_cap", T_PERF, "NX_FPS_CAP", null, a(null, "30", "40", "45", "60"), a("No limit", "30", "40", "45", "60"), a("Sem limite", "30", "40", "45", "60"), true, false, false, null, "runtime/src/nvn/nvn_queue.cpp:getenv(\"NX_FPS_CAP\")"));
-        arrayList.add(cfg("native", T_PERF, "NX_NATIVE", "1", a("1", "0"), a("Native ARM64 (fast, default)", "Recompiled (fallback)"), a("ARM64 nativo (rápido, padrão)", "Recompilado (alternativa)"), true, false, false, null, "runtime/src/native_arm64.cpp:getenv(\"NX_NATIVE\")"));
         arrayList.add(cfg("frameskip", T_PERF, "NX_FRAMESKIP", "0", a("0", "1", "2"), a("Off", "1 (draw every 2nd frame)", "2 (every 3rd)"), a("Desligado", "1 (desenha 1 de cada 2)", "2 (1 de cada 3)"), true, false, false, null, "runtime/src/nvn/nvn_vk.cpp:frameskip()"));
         Prop pipelined = cfg("pipelined", T_PERF, "NX_PIPELINED", "2", a("0", "2", "3", "4"), a("0 (synchronous)", "2 (default)", "3", "4"), a("0 (síncrono)", "2 (padrão)", "3", "4"), true, false, false, null, "runtime/src/nvn/nvn_frames.cpp:getenv(\"NX_PIPELINED\")");
         pipelined.explicit = true;  // unset is synchronous on Android (nvn_frames.cpp pipelined()), not 2
@@ -169,7 +168,6 @@ final class Props {
         arrayList.add(slider("opacity", T_CONTROLS, 10, 100, 5));
         arrayList.add(slider("size", T_CONTROLS, 50, 160, 5));
         arrayList.add(action("layout", T_CONTROLS, false));
-        arrayList.add(action("mirror", T_CONTROLS, false));
         arrayList.add(action("resetlayout", T_CONTROLS, false));
         arrayList.add(cfg("controls_mode", T_CONTROLS, T_CONTROLS, "java", a("java", "native"), a("App art (default)", "Plain circles"), a("Arte do app (padrão)", "Círculos simples"), true, false, true, null, "java:GameActivity.nativeControls"));
         arrayList.add(action(T_DRIVER, T_DRIVER, false));
@@ -181,6 +179,8 @@ final class Props {
         arrayList.add(info("state", T_DATA));
         arrayList.add(info("space", T_DATA));
         arrayList.add(action("import", T_DATA, false));
+        arrayList.add(action("save_export", T_DATA, false));
+        arrayList.add(action("save_import", T_DATA, false));
         arrayList.add(action("wipe", T_DATA, false));
         arrayList.add(action("clearcache", T_DATA, false));
         arrayList.add(app("fps_mode", T_DIAG, Kind.CHOICE, "fps_mode", "0", a("0", "1", "2"), a("Off", "Simple", "Full"), a("Desligado", "Simples", "Completo"), "java:FpsOverlay"));
@@ -196,10 +196,6 @@ final class Props {
         arrayList.add(info("version", T_ABOUT));
         arrayList.add(info("build", T_ABOUT));
         arrayList.add(action("credits", T_ABOUT, false));
-        arrayList.add(action("yt_belmante", T_ABOUT, false));
-        arrayList.add(action("yt_bruno", T_ABOUT, false));
-        arrayList.add(app("channels", T_ABOUT, Kind.TOGGLE, "online_channels", "1", strArr, strArr2, strArr3, "java:HomeChannels"));
-        arrayList.add(app("linkconfirm", T_ABOUT, Kind.TOGGLE, "confirm_links", "0", strArr, strArr2, strArr3, "java:HomeChannels"));
         arrayList.add(action("licenses", T_ABOUT, false));
         return arrayList;
     }

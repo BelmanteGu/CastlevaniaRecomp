@@ -4,8 +4,8 @@
      io.github.belmantegu.castlevaniarecomp.full, so it installs next to the demo build). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.belmantegu.castlevaniarecomp"
-    android:versionCode="7"
-    android:versionName="1.0">
+    android:versionCode="8"
+    android:versionName="1.5">
     <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-feature android:name="android.hardware.vulkan.version" android:required="true" android:version="0x403000"/>
