@@ -151,13 +151,17 @@ void live_input(PadState& p) {
         }
 }
 
-void (*g_input_tick)() = nullptr;  // set_input_tick: debugging hooks run once per pad read (the game's thread)
+void (*g_input_ticks[4])() = {};  // set_input_tick: debugging hooks run once per pad read (the game's thread)
 
-void set_input_tick(void (*fn)()) { g_input_tick = fn; }
+void set_input_tick(void (*fn)()) {
+    for (auto& f : g_input_ticks)
+        if (!f || f == fn) return void(f = fn);
+}
 
 void input_script(PadState& p) {
     live_input(p);
-    if (g_input_tick) g_input_tick();
+    for (auto f : g_input_ticks)
+        if (f) f();
     static const char* env = std::getenv("NX_INPUT_SCRIPT");
     static const bool recording = std::getenv("NX_INPUT_RECORD") != nullptr;
     if (!env && !recording) return;
