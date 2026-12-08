@@ -6,12 +6,23 @@
 //   nativeState()              touch_state() (touch_layout.h): what the overlay highlights; the menu button opens
 //                              the launcher's in-game menu
 //   nativeFrameStats()         {presents so far, last present intervals in ms...} for the FPS overlay
+//   nativeVideoPoll()          "play <id> <file>" while a cutscene is wanted on the phone's player, else null
+//   nativeAchievementPoll()    the next achievement notice ("id\ttitle\ttext\timage\t1 if 100%"), else null
+//   nativeVideoDone(id)        that cutscene ended (or could not play) on the phone (video_stub.cpp)
 #include <jni.h>
 
+#include <string>
 #include <vector>
 
 #include "platform.h"
 #include "touch_layout.h"
+
+namespace nx {
+// games/castlevania-full/video_stub.cpp (weak: the demo's build has no phone player)
+std::string castlevania_video_poll() __attribute__((weak));
+void castlevania_video_done(int id) __attribute__((weak));
+std::string castlevania_achievement_poll() __attribute__((weak));  // games/castlevania-full/achievements.cpp
+}  // namespace nx
 
 using namespace nx::plat;
 
@@ -68,6 +79,22 @@ JNIEXPORT jfloatArray JNICALL JNI_FN(nativeFrameStats)(JNIEnv* env, jclass) {
     jfloatArray arr = env->NewFloatArray(jsize(1 + n));
     if (arr) env->SetFloatArrayRegion(arr, 0, jsize(1 + n), out);
     return arr;
+}
+
+JNIEXPORT jstring JNICALL JNI_FN(nativeVideoPoll)(JNIEnv* env, jclass) {
+    if (!nx::castlevania_video_poll) return nullptr;
+    const std::string r = nx::castlevania_video_poll();
+    return r.empty() ? nullptr : env->NewStringUTF(r.c_str());
+}
+
+JNIEXPORT void JNICALL JNI_FN(nativeVideoDone)(JNIEnv*, jclass, jint id) {
+    if (nx::castlevania_video_done) nx::castlevania_video_done(int(id));
+}
+
+JNIEXPORT jstring JNICALL JNI_FN(nativeAchievementPoll)(JNIEnv* env, jclass) {
+    if (!nx::castlevania_achievement_poll) return nullptr;
+    const std::string r = nx::castlevania_achievement_poll();
+    return r.empty() ? nullptr : env->NewStringUTF(r.c_str());
 }
 
 }  // extern "C"

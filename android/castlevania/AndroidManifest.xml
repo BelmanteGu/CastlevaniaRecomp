@@ -11,17 +11,37 @@
     <uses-feature android:name="android.hardware.vulkan.version" android:required="true" android:version="0x403000"/>
     <uses-feature android:name="android.hardware.gamepad" android:required="false"/>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+    <!-- Station-Z cloud saves and achievements (br.com.stationz.cloud, the sdk/android library of the Station-Z
+         repository, copied into java/br/com/stationz/cloud; its manifest entries merged here by hand): the app's provider. -->
+    <queries>
+        <provider android:authorities="com.stationz.cloudsaves"/>
+        <provider android:authorities="com.stationz.testeoff.cloudsaves"/>
+    </queries>
     <application
         android:theme="@style/Fullscreen"
         android:label="Castlevania Belmont&apos;s Curse (recomp)"
         android:icon="@mipmap/ic_launcher"
         android:name="io.github.belmantegu.castlevaniarecomp.CastlevaniaApp"
         android:hasCode="true"
-        android:debuggable="true"
         android:largeHeap="true"
         android:isGame="true"
         android:extractNativeLibs="true"
         android:appCategory="game">
+        <!-- Station-Z: the save folder and the achievements list (games/castlevania-full/achievements.cpp). -->
+        <meta-data android:name="br.com.stationz.cloud.SAVE_DIR" android:value="external:user/save"/>
+        <meta-data android:name="br.com.stationz.cloud.ACHIEVEMENTS_DIR"
+            android:value="documents:Stationz/castlevania-belmonts-curse/conquistas.json;external:conquistas/conquistas.json"/>
+        <meta-data android:name="br.com.stationz.cloud.GAME_ACTIVITY"
+            android:value="io.github.belmantegu.castlevaniarecomp.GameActivity"/>
+        <!-- APPLICATION_ID: the build puts the application id there (the demo and the full game install side by side). -->
+        <provider
+            android:name="br.com.stationz.cloud.StationCloudInit"
+            android:authorities="APPLICATION_ID.stationzcloudinit"
+            android:exported="false"/>
+        <activity
+            android:name="br.com.stationz.cloud.StationCloudGate"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
         <activity
             android:name="io.github.belmantegu.castlevaniarecomp.LauncherActivity"
             android:exported="true"

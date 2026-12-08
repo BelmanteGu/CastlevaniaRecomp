@@ -2,10 +2,16 @@ package io.github.belmantegu.castlevaniarecomp;
 
 import android.app.NativeActivity;
 import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.SurfaceTexture;
+import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.Gravity;
+import android.view.Surface;
+import android.view.TextureView;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
@@ -34,6 +40,35 @@ public class GameActivity extends NativeActivity {
     static native boolean nativeSetLayout(float[] fArr);
 
     static native float[] nativeState();
+
+    /** "play <id> <file>" while a cutscene is wanted on the phone's player, else null (video_stub.cpp). */
+    static native String nativeVideoPoll();
+
+    static native void nativeVideoDone(int id);
+
+    /** The next achievement notice ("id\ttitle\ttext\timage\t1 if 100%"), else null (achievements.cpp). */
+    static native String nativeAchievementPoll();
+
+    private AchievementToast achievementToast;
+    private boolean achievementPolling = true;
+
+    // The cutscenes: the game's MP4 (copied out by the runtime) played by the phone under the touch controls.
+    private FrameLayout videoHolder;
+    private MediaPlayer videoPlayer;
+    private int videoId;
+    private boolean videoPolling;
+    private final Runnable videoTick = new Runnable() {
+        @Override
+        public void run() {
+            if (videoPolling) {
+                pollVideo();
+            }
+            pollAchievements();
+            if (videoPolling || achievementPolling) {
+                stableTimer.postDelayed(this, 150L);
+            }
+        }
+    };
 
     static {
         System.loadLibrary(TAG);
@@ -118,6 +153,8 @@ public class GameActivity extends NativeActivity {
             this.fps = fpsOverlay;
             this.overlay.addView(fpsOverlay, fpsParams());
             this.fps.setMode(fpsMode());
+            this.achievementToast = new AchievementToast(this);  // over everything, the controls included
+            this.overlay.addView(this.achievementToast, new FrameLayout.LayoutParams(-1, -1));
             WindowManager.LayoutParams layoutParams = new WindowManager.LayoutParams(-1, -1, 1000, 16778008, -3);
             layoutParams.token = view.getWindowToken();
             layoutParams.layoutInDisplayCutoutMode = 1;
@@ -131,6 +168,8 @@ public class GameActivity extends NativeActivity {
                     nativeSetJavaControls(true);
                 }
             }
+            this.videoPolling = true;
+            this.stableTimer.post(this.videoTick);
             String str = this.nativeControls ? "native" : "java";
             Log.i(TAG, "overlay attached (controls " + str + ", fps mode " + fpsMode() + ")");
         } catch (Throwable th) {
@@ -168,6 +207,157 @@ public class GameActivity extends NativeActivity {
         return layoutParams;
     }
 
+    private void pollAchievements() {
+        if (!this.achievementPolling || this.achievementToast == null) {
+            return;
+        }
+        try {
+            for (String n; (n = nativeAchievementPoll()) != null; ) {
+                Log.i(TAG, "achievement notice: " + n.split("\t", 2)[0]);
+                this.achievementToast.post(n);
+            }
+        } catch (Throwable th) {
+            this.achievementPolling = false;  // a library without achievements
+        }
+    }
+
+    private void pollVideo() {
+        String req;
+        try {
+            req = nativeVideoPoll();
+        } catch (Throwable th) {
+            this.videoPolling = false;  // a library without the phone player
+            return;
+        }
+        if (req == null || !req.startsWith("play ")) {
+            if (this.videoHolder != null) {
+                Log.i(TAG, "cutscene " + this.videoId + " stopped by the game");
+                removeVideo();
+            }
+            return;
+        }
+        String[] p = req.split(" ", 3);
+        if (p.length < 3) {
+            return;
+        }
+        int id;
+        try {
+            id = Integer.parseInt(p[1]);
+        } catch (NumberFormatException e) {
+            return;
+        }
+        if (id != this.videoId) {
+            startVideo(id, p[2]);
+        }
+    }
+
+    private void startVideo(final int id, final String file) {
+        removeVideo();
+        this.videoId = id;
+        if (this.overlay == null) {
+            nativeVideoDone(id);
+            return;
+        }
+        Log.i(TAG, "cutscene " + id + ": " + file);
+        final FrameLayout holder = new FrameLayout(this);
+        holder.setBackgroundColor(Color.BLACK);
+        final TextureView view = new TextureView(this);
+        holder.addView(view, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        this.overlay.addView(holder, 0, new FrameLayout.LayoutParams(-1, -1));
+        this.videoHolder = holder;
+        view.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+            @Override
+            public void onSurfaceTextureAvailable(SurfaceTexture texture, int w, int h) {
+                if (videoHolder != holder) {
+                    return;
+                }
+                MediaPlayer mp = new MediaPlayer();
+                videoPlayer = mp;
+                try {
+                    mp.setSurface(new Surface(texture));
+                    mp.setDataSource(file);
+                    mp.setOnPreparedListener(m -> {
+                        fitVideo(holder, view, m.getVideoWidth(), m.getVideoHeight());
+                        m.start();
+                    });
+                    mp.setOnCompletionListener(m -> videoEnded(id));
+                    mp.setOnErrorListener((m, what, extra) -> {
+                        Log.w(TAG, "cutscene " + id + " failed (" + what + ", " + extra + ")");
+                        videoEnded(id);
+                        return true;
+                    });
+                    mp.prepareAsync();
+                } catch (Exception e) {
+                    Log.w(TAG, "cutscene " + id + " could not start", e);
+                    videoEnded(id);
+                }
+            }
+
+            @Override
+            public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int w, int h) {
+            }
+
+            @Override
+            public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
+                return true;
+            }
+
+            @Override
+            public void onSurfaceTextureUpdated(SurfaceTexture texture) {
+            }
+        });
+    }
+
+    private void fitVideo(FrameLayout holder, TextureView view, int vw, int vh) {
+        int w = holder.getWidth(), h = holder.getHeight();
+        if (vw <= 0 || vh <= 0 || w <= 0 || h <= 0) {
+            return;
+        }
+        float s = Math.min(w / (float) vw, h / (float) vh);
+        view.setLayoutParams(new FrameLayout.LayoutParams(Math.round(vw * s), Math.round(vh * s), Gravity.CENTER));
+    }
+
+    private void videoEnded(int id) {
+        Log.i(TAG, "cutscene " + id + " ended");
+        try {
+            nativeVideoDone(id);
+        } catch (Throwable ignored) {
+        }
+        if (id == this.videoId) {
+            removeVideo();
+        }
+    }
+
+    private void removeVideo() {
+        MediaPlayer mp = this.videoPlayer;
+        this.videoPlayer = null;
+        if (mp != null) {
+            try {
+                mp.release();
+            } catch (Throwable ignored) {
+            }
+        }
+        if (this.videoHolder != null && this.overlay != null) {
+            try {
+                this.overlay.removeView(this.videoHolder);
+            } catch (Throwable ignored) {
+            }
+        }
+        this.videoHolder = null;
+    }
+
+    @Override // android.app.NativeActivity, android.app.Activity
+    protected void onPause() {
+        MediaPlayer mp = this.videoPlayer;
+        if (mp != null) {
+            try {
+                mp.pause();
+            } catch (Throwable ignored) {
+            }
+        }
+        super.onPause();
+    }
+
     /* JADX INFO: Access modifiers changed from: private */
     public void openMenu() {
         if (this.menuOpen || isFinishing()) {
@@ -197,6 +387,13 @@ public class GameActivity extends NativeActivity {
     protected void onResume() {
         super.onResume();
         this.menuOpen = false;
+        MediaPlayer mp = this.videoPlayer;
+        if (mp != null) {
+            try {
+                mp.start();
+            } catch (Throwable ignored) {
+            }
+        }
         if (!this.attached || this.controls == null) {
             return;
         }
@@ -223,6 +420,8 @@ public class GameActivity extends NativeActivity {
         if (isFinishing()) {
             Diagnostics.sessionEnd(this);
         }
+        this.videoPolling = false;
+        removeVideo();
         if (this.overlay != null) {
             try {
                 getWindowManager().removeViewImmediate(this.overlay);

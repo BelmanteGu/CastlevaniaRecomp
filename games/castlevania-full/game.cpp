@@ -71,6 +71,7 @@ void set_guest_env(const char* name, const char* value) {
 void castlevania_video_stub_install();  // video_stub.cpp
 void castlevania_debug_xp_install();    // debug_xp.cpp (NX_DEBUG_XP: experience on demand, level-up tests)
 void castlevania_probe_achievements_install();  // probe_achievements.cpp (NX_PROBE_ACH: the achievement system)
+void castlevania_achievements_install();  // achievements.cpp (Station-Z: conquistas.json on every unlock)
 void castlevania_probe_debugtools_install();  // probe_debugtools.cpp (NX_PROBE_DEBUG)
 void castlevania_debug_teleport_install();  // debug_teleport.cpp (NX_DEBUG_TP: player position and teleport)
 void castlevania_probe_trace_install();  // probe_trace.cpp (NX_TRACE_FILE)
@@ -98,6 +99,7 @@ void game::after_init() {
     castlevania_debug_teleport_install();
     castlevania_probe_debugtools_install();
     castlevania_probe_achievements_install();
+    castlevania_achievements_install();
     castlevania_eh_install();
     castlevania_guest_stdout_install();
     castlevania_quality_install();  // before the two that read its options

@@ -38,7 +38,7 @@ import java.util.Locale;
  * dsold, until they move to the new library).
  */
 public class LauncherActivity extends Activity {
-    private static final int PICK_ZIP = 1, REQUEST_OPTIONS = 4, PICK_FOLDER = 5;
+    private static final int PICK_ZIP = 1, REQUEST_OPTIONS = 4, PICK_FOLDER = 5, REQUEST_CLOUD = 6;
     private static final int READY = 0, NOT_READY = 1, MISSING = 2;
     private static final int ITEM_PLAY = 0, ITEM_OPTIONS = 1, ITEM_FILES = 2, ITEM_QUIT = 3;
 
@@ -229,8 +229,21 @@ public class LauncherActivity extends Activity {
         String notice = DriverStore.takeNotice(this);
         if (notice != null) driverNotice = notice;
         fileCount = -1L;
+        installShadersIfNeeded();
+        AchievementIconFiles.ensureAsync(this);  // the achievement icons on the phone (notice + Station-Z)
         ui.removeCallbacks(tick);
         ui.post(tick);
+    }
+
+    /**
+     * The game extracted but this APK's shaders not in spirv/ (an import that stopped at the shaders, an APK update, a
+     * data folder copied by hand): install them from the APK now instead of reporting the game incomplete.
+     */
+    private boolean installShadersIfNeeded() {
+        if (forcedState != null || importing() || !AppFiles.hasAnalysis(this) || !AppFiles.hasRomfs(this)) return false;
+        if (!ImportJob.shadersMissing(this, AppFiles.dataDir(this))) return false;
+        ImportJob.startShaders(this, AppFiles.dataDir(this));
+        return true;
     }
 
     @Override
@@ -388,6 +401,11 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == REQUEST_CLOUD) {
+            if (data != null && data.getBooleanExtra(br.com.stationz.cloud.StationCloudGate.EXTRA_RESTORED, false)) mergeAchievements();
+            openGame();
+            return;
+        }
         if (request == REQUEST_OPTIONS) {
             if (result == RESULT_OK && data != null && "import".equals(data.getStringExtra("action"))) importPack();
             return;
@@ -441,8 +459,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void startGame() {
-        if (gameReady() && ImportJob.shadersMissing(this, AppFiles.dataDir(this))) {
-            ImportJob.startShaders(this, AppFiles.dataDir(this));
+        if (installShadersIfNeeded()) {
             say(Lang.s("Installing this version's shaders; press Play again when done", "Instalando os shaders desta versão; aperte Jogar de novo ao terminar"));
             ui.removeCallbacks(tick);
             ui.post(tick);
@@ -454,8 +471,57 @@ public class LauncherActivity extends Activity {
                 driverNotice = prepared;
                 say(prepared);
             }
-            startActivity(new Intent(this, GameActivity.class));
+            // Station-Z first: it asks the cloud before the game reads the save (without the app, a login or a plan
+            // it comes straight back), then the game opens from onActivityResult.
+            try {
+                startActivityForResult(br.com.stationz.cloud.StationCloudGate.intent(this), REQUEST_CLOUD);
+            } catch (RuntimeException e) {
+                openGame();
+            }
         }
+    }
+
+    private void openGame() {
+        startActivity(new Intent(this, GameActivity.class));
+    }
+
+    /**
+     * After a cloud save replaced the one on the phone: the achievements unlocked here (stationz_conquistas.txt of the
+     * save, in the backup the library made first) are added to the restored ones, the earliest date of each kept, so
+     * restoring an older save never locks an achievement again (games/castlevania-full/achievements.cpp).
+     */
+    private void mergeAchievements() {
+        File backup = br.com.stationz.cloud.StationCloud.lastBackup(this);
+        if (backup == null) return;
+        File state = new File(AppFiles.dataDir(this), "user/save/stationz_conquistas.txt");
+        java.util.TreeMap<String, String> dates = new java.util.TreeMap<>();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(state))) {
+            for (String line; (line = r.readLine()) != null; ) addDate(line, dates);
+        } catch (java.io.IOException ignored) {
+        }
+        try (java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new java.io.FileInputStream(backup))) {
+            for (java.util.zip.ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                if (!e.getName().endsWith("stationz_conquistas.txt")) continue;
+                java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(z, "UTF-8"));
+                for (String line; (line = r.readLine()) != null; ) addDate(line, dates);
+            }
+        } catch (java.io.IOException ignored) {
+            return;
+        }
+        StringBuilder b = new StringBuilder();
+        for (java.util.Map.Entry<String, String> e : dates.entrySet()) b.append(e.getKey()).append(' ').append(e.getValue()).append('\n');
+        try (java.io.FileOutputStream o = new java.io.FileOutputStream(state)) {
+            o.write(b.toString().getBytes("UTF-8"));
+        } catch (java.io.IOException ignored) {
+        }
+    }
+
+    /** "id date" (ISO 8601, so the smaller string is the earlier date). */
+    private static void addDate(String line, java.util.Map<String, String> dates) {
+        String[] p = line.trim().split("\\s+");
+        if (p.length < 2) return;
+        String old = dates.get(p[0]);
+        if (old == null || p[1].compareTo(old) < 0) dates.put(p[0], p[1]);
     }
 
     private String versionName() {

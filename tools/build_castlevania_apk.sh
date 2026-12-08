@@ -103,6 +103,14 @@ for step in $steps; do
         rm -rf "$stage/assets"
         cp -r android/castlevania/assets "$stage/assets"
         cp android/castlevania/config.txt "$stage/assets/config.txt"
+        # Station-Z's achievements list (tools/castlevania_achievements.py; achievements.cpp reads it from the APK)
+        if [ -f "$root/private/$game/stationz/achievements.tsv" ]; then
+            mkdir -p "$stage/assets/stationz" && cp "$root/private/$game/stationz/achievements.tsv" "$stage/assets/stationz/"
+            # the icons (<id>.jpg, tools/castlevania_achievements.py --icons): the launcher's copy when it cannot download
+            [ -d "$root/private/$game/stationz/icons" ] && cp -r "$root/private/$game/stationz/icons" "$stage/assets/stationz/"
+        else
+            echo "WARNING: no private/$game/stationz/achievements.tsv: conquistas.json will be empty (tools/castlevania_achievements.py)"
+        fi
         case "$variant" in
             "" | bloqueio) ;;
             otimizado) printf '%s\n' "NX_PIPELINED=2" "NX_AFFINITY=3" "NX_VIDEO=1" > "$stage/assets/variant.txt" ;;
@@ -140,7 +148,7 @@ EOF
         # The manifest gets the application id as its package so the resource table carries it too: the design system
         # looks strings up by getPackageName() (DsText), which a table left with the source package does not answer.
         # R.java keeps the Java package of the sources (--custom-package).
-        sed "s/package=\"io.github.belmantegu.castlevaniarecomp\"/package=\"$pkg\"/" android/castlevania/AndroidManifest.xml > "$stage/AndroidManifest.xml"
+        sed -e "s/package=\"io.github.belmantegu.castlevaniarecomp\"/package=\"$pkg\"/" -e "s/APPLICATION_ID\./$pkg./" android/castlevania/AndroidManifest.xml > "$stage/AndroidManifest.xml"
         "$bt/aapt2" link -o "$stage/base.apk" -I "$jar" --manifest "$stage/AndroidManifest.xml" \
             --custom-package io.github.belmantegu.castlevaniarecomp --java "$stage/gen" -A "$stage/assets" --min-sdk-version 30 \
             --target-sdk-version 35 -0 zip "$stage/res.zip"

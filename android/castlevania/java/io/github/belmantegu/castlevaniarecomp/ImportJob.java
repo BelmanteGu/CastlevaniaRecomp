@@ -301,7 +301,7 @@ final class ImportJob {
         File spirv = new File(dir, "spirv");
         File stamp = new File(spirv, ".apk-shaders");
         String version = shadersId(assets);
-        if (stamp.isFile() && version.equals(read(stamp))) {
+        if (stamp.isFile() && version.equals(read(stamp)) && new File(spirv, "results.tsv").isFile()) {
             return;
         }
         this.phase = "shaders";
@@ -353,10 +353,11 @@ final class ImportJob {
         }
     }
 
-    /** True when this APK's shaders are not (yet) in dir/spirv. */
+    /** True when this APK's shaders are not (yet) in dir/spirv (or results.tsv went missing since). */
     static boolean shadersMissing(Context context, File dir) {
         File stamp = new File(new File(dir, "spirv"), ".apk-shaders");
-        return !stamp.isFile() || !shadersId(context.getAssets()).equals(read(stamp));
+        return !stamp.isFile() || !shadersId(context.getAssets()).equals(read(stamp))
+                || !new File(new File(dir, "spirv"), "results.tsv").isFile();
     }
 
     /** assets/config.txt -> dir/config.txt when the player has none yet. */
